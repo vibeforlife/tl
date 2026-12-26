@@ -1,4 +1,5 @@
 # Consolidated backlog
+**M1 discovery.** Review phased coexistence and decide default Journal links, survivor rights and grant policy. Keep sharing blocked on revocable photo access and migration blocked on verified deletion and restore.
 New scope R1–R10 in PRODUCT_REQUIREMENTS; roadmap maps delivery. Existing items below retained pending source verification, not assumed incomplete or complete.
 - TL-040 cross-Journey search/filter (superseded by R5); TL-041 Journey sort newest/oldest; TL-042 map return to world view (verify implementation).
 - People directory/dashboard polish, inline creation, country recent five expandable, searchable People selector, mobile split/replacement, popup, spacing: historical UI plan; verify current implementation and regressions.

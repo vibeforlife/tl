@@ -1,4 +1,5 @@
 # Release and staging runbook
+Main now uses manual Pages dispatch only. The owner confirmed administrative setup. The historical snapshot below predates #4. Production values were not independently inspected.
 
 ## Observed before M0
 

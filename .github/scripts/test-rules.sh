@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Only copied rules and disposable demo data are visible to the emulator project.
+# Copy the actual service modules. Only the Firestore binding is substituted.
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cp firestore.rules storage.rules .github/scripts/rules.mjs "$scratch/"
+cp .github/emulators/package*.json src/services/firebase/{entries,journeys}.ts "$scratch/"
+echo "export const db = globalThis.fixtureDb" > "$scratch/firestore"
 cd "$scratch"
 cat >firebase.json <<'JSON'
 {
@@ -16,7 +18,7 @@ cat >firebase.json <<'JSON'
   }
 }
 JSON
-npm install --no-save --no-audit --no-fund firebase-tools@14.27.0 @firebase/rules-unit-testing@5.0.2 firebase@12.18.0
+npm ci --no-audit --no-fund
 node_modules/.bin/firebase emulators:exec --only firestore,storage --project demo-tl "node rules.mjs" | tee results.log
 grep -Fq 'Passed entry, People, role, invitation and Relive checks' results.log
 grep -Fq 'Passed Storage and membership revocation checks' results.log

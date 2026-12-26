@@ -1,3 +1,4 @@
+const { URL, fetch } = globalThis
 import assert from 'node:assert/strict'
 import { env, stdout } from 'node:process'
 import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing'
@@ -42,11 +43,20 @@ try {
     batch.set(db.doc(invitation), { journeyId: 'trip' })
     await batch.commit()
   })
-  await editor.firestore().doc(entry).update({ title: 'Updated' })
+  // The scratch directory contains unmodified application services and a test-only db binding.
+  globalThis.fixtureDb = owner.firestore()
+  const { updateEntry } = await import('./entries.ts')
+  const { deleteJourney } = await import('./journeys.ts')
+  const original = (await read(owner, entry)).data()
+  await updateEntry('trip', 'day', {
+    ...original, title: 'Updated', time: '', highlight: '', memoryType: '',
+  })
+  await editor.firestore().doc(entry).update({ story: 'Edited' })
   const data = (await read(viewer, entry)).data()
   assert.equal(data.title, 'Updated')
   assert.deepEqual(data.people, ['Legacy'])
-  assert.equal(data.peopleRefs[0].personId, 'person')
+  assert.deepEqual(data.peopleRefs, original.peopleRefs)
+  assert.equal(data.story, 'Edited')
   assert.equal((await list(viewer)).size, 1)
   await assertFails(viewer.firestore().doc(entry).update({ title: 'Denied' }))
   await assertFails(viewer.firestore().doc(entry).delete())
@@ -62,6 +72,29 @@ try {
     await assertFails(read(user, relive))
     await assertFails(user.firestore().doc(member('viewer')).update({ role: 'owner' }))
   }
+  await assertFails(editor.firestore().doc(relive).update({ title: 'Forbidden' }))
+  await assertFails(viewer.firestore().doc(relive).delete())
+  await assertFails(outsider.firestore().doc(relive).delete())
+  const edit = patch => editor.firestore().doc(entry).update(patch)
+  await assertFails(edit({ location: { name: 'Test', latitude: 0, longitude: 0,
+    countrySource: 'inferred', countryName: 'Test', countryCode: 'US' } }))
+  await assertFails(edit({ peopleRefs: Array(101).fill('invalid') }))
+  const index = outsider.firestore().doc('users/outsider/journeys/trip')
+  await assertFails(index.set({ role: 'owner' }))
+  await suite.withSecurityRulesDisabled(admin => admin.firestore().doc(index.path).set({ role: 'viewer' }))
+  await index.update({ role: 'owner' })
+  await assertFails(read(outsider, journey))
+  await assertFails(outsider.firestore().doc(entry).delete())
+
+  // Characterize baseline defects separately. A rules fix must update these expectations explicitly.
+  await edit({ peopleRefs: ['invalid'] })
+  assert.deepEqual((await read(viewer, entry)).data().peopleRefs, ['invalid'])
+  await edit({ peopleRefs: original.peopleRefs })
+  await owner.firestore().doc(member('viewer')).update({ role: 'invalid' })
+  assert.ok((await read(viewer, entry)).exists)
+  await assertFails(viewer.firestore().doc(entry).delete())
+  await owner.firestore().doc(member('viewer')).update({ role: 'viewer' })
+  stdout.write('::warning::Baseline permits malformed People refs and invalid-role reads.\n')
   stdout.write('Passed entry, People, role, invitation and Relive checks\n')
 
   await upload(editor, photo)
@@ -69,6 +102,18 @@ try {
   await assertFails(upload(editor, photo, 'text/plain'))
   await assertFails(upload(viewer, journey + '/entries/day/viewer/image.jpg'))
   await assertFails(owner.storage().ref(photo).delete())
+  await assertFails(upload(editor, journey + '/entries/day/owner/image.jpg'))
+  await assertFails(editor.storage().ref(photo + '.large').put(
+    new Uint8Array(20 * 1024 * 1024 + 1), { contentType: 'image/jpeg' }))
+  const copied = new URL(await viewer.storage().ref(photo).getDownloadURL())
+  assert.equal(copied.origin, 'http://127.0.0.1:9199')
+  assert.ok(copied.searchParams.has('token'))
+  async function fetchCopy() {
+    const result = await fetch(copied, { redirect: 'error' })
+    assert.equal(result.status, 200)
+    assert.deepEqual([...new Uint8Array(await result.arrayBuffer())], [1, 2, 3])
+  }
+  await fetchCopy()
   await owner.firestore().doc(member('viewer')).delete()
   for (const user of [outsider, anonymous, viewer]) {
     await assertFails(read(user, journey))
@@ -76,8 +121,54 @@ try {
     await assertFails(list(user))
     await assertFails(file(user))
   }
+  await fetchCopy()
+  stdout.write('::warning::Baseline copied URL returned fixture bytes after viewer revocation.\n')
   await editor.storage().ref(photo).delete()
+  assert.equal((await fetch(copied, { redirect: 'error' })).status, 404)
+
+  // Interrupt after index deletion, before membership removal. Reconcile from a synthetic snapshot.
+  const ownerIndex = 'users/owner/journeys/trip'
+  const snapshot = { role: 'owner', joinedAt: new Date(0) }
+  await suite.withSecurityRulesDisabled(admin => admin.firestore().doc(ownerIndex).set(snapshot))
+  await owner.firestore().doc(ownerIndex).delete()
+  assert.ok((await read(owner, entry)).exists)
+  assert.ok((await read(editor, member('editor'))).exists)
+  await suite.withSecurityRulesDisabled(async admin => {
+    for (let i = 0; i < 2; i++) await admin.firestore().doc(ownerIndex).set(snapshot)
+  })
+  assert.equal((await read(owner, ownerIndex)).data().role, 'owner')
+  await upload(editor, photo)
+  await deleteJourney('trip')
+  await assertFails(file(editor))
+  await suite.withSecurityRulesDisabled(async admin => {
+    for (const path of [ownerIndex, journey, entry, member('editor'), member('owner')]) {
+      assert.equal((await read(admin, path)).exists, false)
+    }
+    for (const path of [relive, invitation]) assert.ok((await read(admin, path)).exists)
+    assert.equal(Number((await file(admin)).size), 3)
+
+    // A missing parent does not invalidate a stranded membership.
+    const db = admin.firestore()
+    await db.doc(member('editor')).set({ uid: 'editor', role: 'editor' })
+    await db.doc(entry).set(original)
+  })
+  assert.ok((await read(editor, entry)).exists)
+  await file(editor)
+  await suite.withSecurityRulesDisabled(async admin => {
+    const db = admin.firestore()
+    for (const path of [member('editor'), entry, relive, invitation, index.path]) {
+      await db.doc(path).delete()
+      assert.equal((await read(admin, path)).exists, false)
+    }
+    await admin.storage().ref(photo).delete()
+  })
+  await assertFails(read(editor, entry))
+  stdout.write('::warning::Baseline deletion leaves photo, Relive and invite. Stale membership still grants access.\n')
   stdout.write('Passed Storage and membership revocation checks\n')
+} catch (error) {
+  const line = error.stack?.match(/rules.mjs:(\d+)/)?.[1]
+  stdout.write('::error::Emulator check failed at rules.mjs line ' + line + ' (' + error.code + ')\n')
+  throw error
 } finally {
   await suite.cleanup()
 }

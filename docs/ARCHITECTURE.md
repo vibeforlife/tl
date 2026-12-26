@@ -15,7 +15,15 @@ For either option retain author, original dates/time, costs, rating, tags, raw P
 
 Firestore rules are not filters. Existing per-Journey reads cannot simply become a collection-group scan. Prototype authorized per-user projections versus bounded per-grant queries. Page with date and stable ID cursors, measure fan-out, and test composite indexes for equality filters plus date. Firestore limits disjunctions to 30 in DNF and allows one array-contains per disjunction. Multi-person plus tag filtering may require different projections. Check rule document access budgets (10 per single operation, 20 per batch with per-operation limits). No index manifest in firebase.json. Validate real index requirements on staging because emulator success alone cannot prove them.
 
-## Third option for review — phased coexistence
+## Unified Memory discovery
+
+**Recommendation for independent review — phased coexistence.** Start with a read-only adapter. A bare entry ID can collide across Journeys. Assign one opaque, immutable identity per original full path and retain that path as an alias even after a move. Never reassign a retired alias. Fail closed on ambiguity. Preserve legacy deep links, photo paths and curated Relive IDs. Adapter-only leaves permanent cross-source reads. Migrating everything first concentrates recovery risk. Phasing adds temporary routing complexity and requires an enforceable single writer.
+
+One Memory may belong to at most one Journey and any number of Journals. Resolve access before combining results, deduplicate by identity and count only Journey items in travel metrics. Journal links stay private and confer no grants. Keep existing Journey roles intact. Do not put private content in a member-readable entry. Authorize Private Notes separately for each author and entity, excluding even existence indicators from shared search, exports and caches.
+
+Deleting a Journal removes its links only. For a proposed Journey deletion, first identify affected authors, existing grants and referenced objects. Prefer detachment for surviving author-owned content, subject to owner approval. Never transfer ownership to an editor or assume a Journal link preserves read access.
+
+### Proposed sequence
 
 1. Inventory synthetic legacy paths and collisions. Build a read-only identity map and compare old and proposed views for counts, dates, country provenance, People, photo paths, grants and curated Relive order. Do not infer authorship from current ownership.
 2. In isolation, let legacy services remain the single writer for existing items. Route new standalone items to an author-controlled source only after policy approval. Resolve both through one identity map. A Journal link confers no access. Reject unresolved or ambiguous links and cross-account requests.

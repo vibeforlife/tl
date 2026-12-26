@@ -44,3 +44,9 @@ Run `bash .github/scripts/test-rules.sh` from the root with Node 22.24.0, Java 2
 On isolated staging run desktop and mobile sign-in/out, Journey and entry CRUD, cover/photo replacement, tests/PEOPLE-MANUAL-ACCEPTANCE.md, country precedence, map reset, filters, reload, PDF modes, Relive automatic/curated playback, audio seeking, offline and account switching. Record SHA, browser, viewport, fixtures and results. No authenticated or production acceptance claimed.
 
 Local Chromium at 390×844 and 1440×900 showed both signed-out forms without horizontal overflow. The warmed shell returned to login on offline reload at both sizes. This does not exercise authenticated caches or physical devices.
+
+## M1 discovery exercise
+
+An in-memory synthetic check passed with two Journey entries sharing local ID 7, two Journals referencing one of them and a Journal-only item. The author saw two distinct Memories and one travel item. Removing a Journal preserved the Memory. Revoking the viewer grant removed access despite a remaining link. The sample shared result omitted Private Notes. An interrupted copy retried twice preserved both identities, legacy People, references, manual country and photo path. A mismatched photo path triggered a pre-switch abort with source intact.
+
+These are design assertions only. They do not establish SDK authorization, object recovery, offline safety or rollback after new edits. Before sharing require revocation evidence for copied URLs and stale grants. Before production migration require restore and rollback rehearsal including orphaned files, memberships, indexes, invitations, Relive records and intervening edits.

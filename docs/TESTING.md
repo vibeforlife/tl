@@ -1,0 +1,46 @@
+# M0 verification
+
+Clean main 989b7dc51a8229acb7237abb6bf3d3c83e0eff8c on Linux x64, Node 22.24.0 and npm 10.9.4. Lockfile resolutions include React 19.2.8, TypeScript 5.8.3, Firebase 12.18.0, Mapbox GL 3.30.0, jsPDF 4.2.1, Vite 7.3.6 (supports Node >=22.12), Vitest 3.2.7 and ESLint 9.39.5.
+
+From repository root in a clean Bash shell without production env files, use these nonfunctional placeholders. They satisfy configuration imports. They do not redirect SDK calls to emulators.
+
+```bash
+export VITE_FIREBASE_API_KEY=synthetic-only VITE_FIREBASE_AUTH_DOMAIN=demo-tl.invalid VITE_FIREBASE_PROJECT_ID=demo-tl VITE_FIREBASE_STORAGE_BUCKET=demo-tl.invalid VITE_FIREBASE_MESSAGING_SENDER_ID=100000000000 VITE_FIREBASE_APP_ID=1:100000000000:web:0000000000000000000000 VITE_MAPBOX_ACCESS_TOKEN=pk.synthetic
+npm ci
+npm test
+npm run lint
+npm run build
+```
+
+| Command | Result |
+| --- | --- |
+| npm ci | Exit 0, 325 packages added. ESLint deprecation warning. |
+| npm test | Exit 0, 235 passed across 36 files, zero failed or skipped. |
+| npm run lint | Exit 0, zero errors, one react-hooks/exhaustive-deps warning for snapshot.scene.id in ReliveMapRenderer.tsx:559. |
+| npm run build | Exit 0, tsc -b and Vite transformed 370 modules. Over 500 kB minified warning for Mapbox GL (1,860.49 kB) and index (2,197.79 kB). |
+
+Without exports, npm test failed during entries, journeys and storage suite collection (missing VITE_FIREBASE_API_KEY, 212 tests ran and passed). Rerunning with release test step placeholders passed all 235. Vite compilation alone cannot check runtime configuration. PR checks also inspect the emitted synthetic domain, asset prefix and manifest. Local YAML assertions checked event, ref guard, permissions, environment and job dependencies without dispatching. See the follow-up for hosted evidence.
+
+Vitest runs in Node. tests/ and colocated Relive tests exercise validation, mocked mutations, source/layout contracts, People, navigation, geography, dashboards, storage, routes, camera math, playback and soundtracks. They do not establish deployed access or visual behavior. npm run dev served /tl/ and transformed main.tsx. Chromium with external traffic blocked against npm run preview showed Welcome back, switched to Begin your story and reported a ready /tl/ service worker. No form submitted.
+
+## Corrected candidate
+
+Run the commands above on the candidate. With those synthetic exports, run `node .github/scripts/test-release.mjs`. Missing and blank values, demo settings, absent or mismatched target pins, staging names and mismatched auth domain or sender must fail validation. A populated fixture passes. No production inputs or dispatch are used. Both workflows pin direct actions by SHA. The release runs the rules job before build on the dispatched revision. The required PR check alone would not enforce this.
+
+Run `bash .github/scripts/test-rules.sh` from the root with Node 22.24.0, Java 21 and access to official downloads. The temporary project uses npm ci from .github/emulators/package-lock.json, Firebase CLI 14.27.0, Firebase 12.18.0 and rules-unit-testing 5.0.2. It copies unchanged entries.ts and journeys.ts and substitutes only their database binding. The demo-tl suite refuses endpoints outside the fixed loopback configuration (8180 and 9199). Administrative contexts seed, inspect and recover fixtures. Client operations use synthetic identities. The Cloud proxy blocked local JAR downloads, so use the hosted **Firebase rules** result. Both completion markers and zero exit are mandatory.
+
+[Corrected emulator run](https://github.com/vibeforlife/tl/actions/runs/51900251567) exercised the following cases. Use the PR's latest check links for final SHA evidence.
+
+| Area | Result |
+| --- | --- |
+| Entries and People | updateEntry preserved legacy people and stable refs. Editor edit passed. Viewer mutation, changed author, inferred country source, spoofed manual attribution and 101 refs denied. |
+| Authorization | Non-owner profile and Relive reads, editor Relive update, viewer and outsider deletes, invitation read, role escalation and forged index creation denied. Editing an existing outsider index did not grant access. |
+| Storage | Viewer metadata allowed before revocation. Wrong MIME, 20 MiB plus one byte, cross-UID upload and delete denied. Removed viewer lost direct reads and list access. |
+| Copied URL | Anonymous HTTP 200 with identical bytes before and after revocation. After object deletion, HTTP 403 and authorized SDK object-not-found. Initial run 51900136778 expected anonymous 404 incorrectly. Emulator authorization runs before existence checks. This was a test assumption, not an application regression. |
+| Characterization warnings | Invalid roles retained reads, malformed People elements persisted, stale membership granted reads without a parent, and deletion left related records and bytes. See SECURITY_AND_PRIVACY for recovery evidence. These expectations deliberately fail if baseline behavior changes. Review fixes explicitly. |
+
+## Remaining acceptance
+
+On isolated staging run desktop and mobile sign-in/out, Journey and entry CRUD, cover/photo replacement, tests/PEOPLE-MANUAL-ACCEPTANCE.md, country precedence, map reset, filters, reload, PDF modes, Relive automatic/curated playback, audio seeking, offline and account switching. Record SHA, browser, viewport, fixtures and results. No authenticated or production acceptance claimed.
+
+Local Chromium at 390×844 and 1440×900 showed both signed-out forms without horizontal overflow. The warmed shell returned to login on offline reload at both sizes. This does not exercise authenticated caches or physical devices.

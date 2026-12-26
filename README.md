@@ -10,7 +10,7 @@ Clean rebuild foundation for Travel Lore.
 - Only owners manage collaborators.
 - Entries belong to a Journey.
 - Entry locations use Mapbox plus manual latitude/longitude entry.
-- Photos are external Google Photos/Albums links; Firebase Storage is not used.
+- Firebase Storage holds entry photos and Journey covers. A Journey can also link to a Google Photos album.
 - Email/password is the initial Firebase authentication provider.
 
 ## Important
@@ -18,4 +18,4 @@ Clean rebuild foundation for Travel Lore.
 This project is intentionally not based on the corrupted legacy source project.
 The legacy Firestore rules are historical evidence; the new rules must enforce Journey-level authorization.
 
-Before running locally, copy `.env.example` to `.env.local` and supply the Firebase web configuration and Mapbox token.
+See [testing](docs/TESTING.md) for synthetic local setup and [deployment](docs/DEPLOYMENT.md) for staging. Never use production settings for tests.

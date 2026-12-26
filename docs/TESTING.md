@@ -23,18 +23,24 @@ Without exports, npm test failed during entries, journeys and storage suite coll
 
 Vitest runs in Node. tests/ and colocated Relive tests exercise validation, mocked mutations, source/layout contracts, People, navigation, geography, dashboards, storage, routes, camera math, playback and soundtracks. They do not establish deployed access or visual behavior. npm run dev served /tl/ and transformed main.tsx. Chromium with external traffic blocked against npm run preview showed Welcome back, switched to Begin your story and reported a ready /tl/ service worker. No form submitted.
 
+## Corrected candidate
+
+Run the commands above on the candidate. With those synthetic exports, run `node .github/scripts/test-release.mjs`. Missing and blank values, demo settings, absent or mismatched target pins, staging names and mismatched auth domain or sender must fail validation. A populated fixture passes. No production inputs or dispatch are used. Both workflows pin direct actions by SHA. The release runs the rules job before build on the dispatched revision. The required PR check alone would not enforce this.
+
+Run `bash .github/scripts/test-rules.sh` from the root with Node 22.24.0, Java 21 and access to official downloads. The temporary project uses npm ci from .github/emulators/package-lock.json, Firebase CLI 14.27.0, Firebase 12.18.0 and rules-unit-testing 5.0.2. It copies unchanged entries.ts and journeys.ts and substitutes only their database binding. The demo-tl suite refuses endpoints outside the fixed loopback configuration (8180 and 9199). Administrative contexts seed, inspect and recover fixtures. Client operations use synthetic identities. The Cloud proxy blocked local JAR downloads, so use the hosted **Firebase rules** result. Both completion markers and zero exit are mandatory.
+
+[Corrected emulator run](https://github.com/vibeforlife/tl/actions/runs/51900251567) exercised the following cases. Use the PR's latest check links for final SHA evidence.
+
+| Area | Result |
+| --- | --- |
+| Entries and People | updateEntry preserved legacy people and stable refs. Editor edit passed. Viewer mutation, changed author, inferred country source, spoofed manual attribution and 101 refs denied. |
+| Authorization | Non-owner profile and Relive reads, editor Relive update, viewer and outsider deletes, invitation read, role escalation and forged index creation denied. Editing an existing outsider index did not grant access. |
+| Storage | Viewer metadata allowed before revocation. Wrong MIME, 20 MiB plus one byte, cross-UID upload and delete denied. Removed viewer lost direct reads and list access. |
+| Copied URL | Anonymous HTTP 200 with identical bytes before and after revocation. After object deletion, HTTP 403 and authorized SDK object-not-found. Initial run 51900136778 expected anonymous 404 incorrectly. Emulator authorization runs before existence checks. This was a test assumption, not an application regression. |
+| Characterization warnings | Invalid roles retained reads, malformed People elements persisted, stale membership granted reads without a parent, and deletion left related records and bytes. See SECURITY_AND_PRIVACY for recovery evidence. These expectations deliberately fail if baseline behavior changes. Review fixes explicitly. |
+
 ## Remaining acceptance
 
-1. For local reproduction, Cloud denied official Firestore 1.19.8 and Storage rules runtime 1.1.3 downloads (403 from storage.googleapis.com). Allow the official downloads and verify with Firebase CLI. Use Java 21 and a demo project, with a disposable config pointing to the checked rules and non-reserved loopback ports. Use rules-unit-testing with explicit emulator hosts and fail closed if absent. No client emulator wiring exists. Never point tests at production.
-2. Seed synthetic owner, editor, viewer, outsider and anonymous contexts. Assert direct document, list, write, delete and file outcomes from SECURITY_AND_PRIVACY, then remove membership and repeat. Verify People isolation, role changes, Relive owner checks, legacy refs, invalid country metadata, interrupted deletion and recovery. Record known gaps separately from expected denials.
-3. On isolated staging run desktop and mobile sign-in/out, Journey and entry CRUD, cover/photo replacement, tests/PEOPLE-MANUAL-ACCEPTANCE.md, country precedence, map reset, filters, reload, PDF modes, Relive automatic/curated playback, audio seeking, offline and account switching. Record SHA, browser, viewport, fixtures and results. No authenticated or production acceptance claimed.
-
-## PR follow-up
-
-The release step runs .github/scripts/check-release.mjs before Vite. The PR job tests all seven missing and blank settings, a populated fixture and the synthetic environment. This checks presence and common placeholders only. It cannot verify a real project, token restrictions or service access.
-
-Run `bash .github/scripts/test-rules.sh` from the root with Node 22.24.0, Java 21 and npm registry and official emulator download access. The separate Firebase rules job uses the same command. It installs test tooling in a temporary directory, copies the checked rules and runs a demo-tl project on loopback ports 8180 and 9199. The suite refuses unexpected endpoints. It seeds synthetic fixtures with rules disabled, then uses client contexts for all assertions. Require both successful completion messages and a green job. Storage tests check SDK metadata and writes, not copied token URLs. No production services or application SDK wiring are needed.
-
-[Hosted run 51897338599](https://github.com/vibeforlife/tl/actions/runs/51897338599) at f184869 passed both jobs including Firebase emulators. The checks cover entry editing, preserved People fields, denial of viewer mutation and author changes, invalid manual attribution, owner-only People and Relive reads, denied invitation reads, role escalation denial, image metadata access, MIME rejection, UID restrictions and post-revocation denials. They leave malformed reference contents, oversized uploads, token reuse and deletion recovery open. Subsequent CI requires both completion messages and a successful CLI exit. Check the latest run on each revision.
+On isolated staging run desktop and mobile sign-in/out, Journey and entry CRUD, cover/photo replacement, tests/PEOPLE-MANUAL-ACCEPTANCE.md, country precedence, map reset, filters, reload, PDF modes, Relive automatic/curated playback, audio seeking, offline and account switching. Record SHA, browser, viewport, fixtures and results. No authenticated or production acceptance claimed.
 
 Local Chromium at 390×844 and 1440×900 showed both signed-out forms without horizontal overflow. The warmed shell returned to login on offline reload at both sizes. This does not exercise authenticated caches or physical devices.

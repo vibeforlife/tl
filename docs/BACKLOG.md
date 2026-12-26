@@ -20,3 +20,9 @@ Historical completed items must be reconciled against code/tests and previous ha
 | Sharing | sharing.ts creates invitation links. | Recipient redemption is absent from the checked rules. Review grants before adding flows. |
 
 Prioritize remaining emulator coverage, orphan recovery, cache isolation and the release settings before feature work. See KNOWN_ISSUES for existing warnings.
+
+## Focused follow-ups
+
+- Before sharing, validate recipient revocation for SDK access and previously issued URLs, stale membership and invalid roles. Validate each People reference and preserve legacy arrays. Review compatibility with the owner before any rule change.
+- Before deletion or migration changes, rehearse resumable cleanup, object recovery and restore verification. Keep an inventory of dangling invitations, membership, indexes and Relive IDs.
+- Separate PWA correction only. Limit caching to versioned public shell assets, scope eviction to Travel Lore, skip Range and 206 responses, catch cache failures and verify authenticated offline account switching. Keep this separate from Relive camera work.

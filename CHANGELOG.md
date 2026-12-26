@@ -4,3 +4,5 @@
 - Add synthetic PR checks and propose a manual main-only Pages release with separate job permissions. No application, dependency, data or rules changes.
 - Record baseline results, security gaps, recovery gates and isolated staging instructions.
 - Add a release configuration guard and a separate PR job for synthetic Firestore and Storage permission checks.
+- Pin direct workflow actions by commit and lock the isolated emulator toolchain. Run rules checks on the dispatched revision before the Pages build and require independent production project and bucket pins.
+- Expand synthetic access and recovery checks, document the copied-URL risk, and add a phased Memory design option and separate PWA work.

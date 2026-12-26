@@ -1,8 +1,8 @@
-const { URL, fetch } = globalThis
 import assert from 'node:assert/strict'
 import { env, stdout } from 'node:process'
 import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing'
 
+const { URL, fetch } = globalThis
 assert.equal(env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8180')
 assert.equal(env.FIREBASE_STORAGE_EMULATOR_HOST, '127.0.0.1:9199')
 const suite = await initializeTestEnvironment({
@@ -146,7 +146,7 @@ try {
     for (const path of [ownerIndex, journey, entry, member('editor'), member('owner')]) {
       assert.equal((await read(admin, path)).exists, false)
     }
-    for (const path of [relive, invitation]) assert.ok((await read(admin, path)).exists)
+    for (const path of [relive, invitation, index.path]) assert.ok((await read(admin, path)).exists)
     assert.equal(Number((await file(admin)).size), 3)
 
     // A missing parent does not invalidate a stranded membership.

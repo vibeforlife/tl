@@ -7,3 +7,5 @@ M0 Foundation: docs, exact source audit, CI, Codex environment, staging and rele
 2. Owner verifies main protections and Pages approval, including rejection of non-main refs, with no deployment during M0. Confirm staging isolation before authenticated checks.
 3. Record emulator allow/deny results and staging Journey regression evidence from TESTING. Track exceptions explicitly. Local build success alone leaves M0 open.
 4. Before M1 writes, resolve grant semantics, demonstrate restore and repeatable synthetic migration, and obtain separate approval. M0 authorizes none of these writes.
+
+Independent review conditionally accepted the approach. Verify the corrected candidate against both pinned sources, require both hosted checks on its exact SHA, and record owner settings and staging evidence before M0 sign-off. Green characterization tests document existing risks. They do not approve sharing, migration or deployment. Gate Journal sharing on revocation evidence and authorized cleanup. Gate authenticated offline acceptance on account isolation and Range regression tests.

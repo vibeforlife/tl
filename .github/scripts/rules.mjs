@@ -124,7 +124,9 @@ try {
   await fetchCopy()
   stdout.write('::warning::Baseline copied URL returned fixture bytes after viewer revocation.\n')
   await editor.storage().ref(photo).delete()
-  assert.equal((await fetch(copied, { redirect: 'error' })).status, 404)
+  // Emulator checks authorization before existence. Probe both anonymous and authorized paths.
+  assert.equal((await fetch(copied, { redirect: 'error' })).status, 403)
+  await assert.rejects(file(editor), { code: 'storage/object-not-found' })
 
   // Interrupt after index deletion, before membership removal. Reconcile from a synthetic snapshot.
   const ownerIndex = 'users/owner/journeys/trip'

@@ -19,4 +19,4 @@ Historical completed items must be reconciled against code/tests and previous ha
 | Relive | Owner configuration, automatic/curated selection, duration, chapter logic, camera diagnostics and six soundtrack definitions exist. | Verify camera, audio controls, rights and mobile playback. MP4 remains pending. |
 | Sharing | sharing.ts creates invitation links. | Recipient redemption is absent from the checked rules. Review grants before adding flows. |
 
-Prioritize emulator access, orphan recovery, cache isolation and the release settings before feature work. See KNOWN_ISSUES for existing warnings.
+Prioritize remaining emulator coverage, orphan recovery, cache isolation and the release settings before feature work. See KNOWN_ISSUES for existing warnings.

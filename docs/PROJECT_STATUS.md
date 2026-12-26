@@ -4,8 +4,8 @@ GitHub main and the clean initial checkout matched 989b7dc51a8229acb7237abb6bf3d
 
 The M0 branch starts at main. Only AGENTS.md, CHANGELOG.md and the twelve new docs from #3 were imported, with evidence updates here. PRODUCT_REQUIREMENTS, PRODUCT_DECISIONS, DATA_MODEL and CODEX_M0 retain the foundation text. The overlap is intentional. After comparing both PRs the owner can close #3 as superseded if M0 lands. Avoid merging both sets of additions. Root handoffs describe older snapshots.
 
-- [Testing](TESTING.md) records the cloud run and its limits. The local synthetic workflow works. Hosted CI and environment publication remain unverified.
+- [Testing](TESTING.md) records the cloud run and its limits. The local synthetic workflow works. Both hosted checks passed at f184869. Recheck the latest head before approval. Cloud environment publication remains unverified.
 - [Deployment](DEPLOYMENT.md) records GitHub observations and owner gates. Until the workflow change lands, treat a main push as a release. No staging provisioned or release attempted.
 - [Backlog](BACKLOG.md) separates existing UI from pending acceptance. [Security](SECURITY_AND_PRIVACY.md) and [architecture](ARCHITECTURE.md) contain review findings, not migration authorization.
 
-M0 awaits independent review, hosted checks, owner protections, emulator evidence and staging acceptance. No journaling code, merge, production data access or rules changes.
+M0 awaits independent review, hosted checks, owner protections, remaining security checks and staging acceptance. No journaling code, merge, production data access or rules changes.

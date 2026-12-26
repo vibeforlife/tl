@@ -17,4 +17,6 @@ cat >firebase.json <<'JSON'
 }
 JSON
 npm install --no-save --no-audit --no-fund firebase-tools@14.27.0 @firebase/rules-unit-testing@5.0.2 firebase@12.18.0
-node_modules/.bin/firebase emulators:exec --only firestore,storage --project demo-tl "node rules.mjs"
+node_modules/.bin/firebase emulators:exec --only firestore,storage --project demo-tl "node rules.mjs" | tee results.log
+grep -Fq 'Passed entry, People, role, invitation and Relive checks' results.log
+grep -Fq 'Passed Storage and membership revocation checks' results.log

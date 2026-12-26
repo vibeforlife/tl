@@ -6,4 +6,4 @@ Historical observed Relive first Memory camera overshoots despite correct target
 - ReliveMapRenderer.tsx already disables world copies and logs RELIVE-DIAG. Capture container sizes, camera targets and move/resize order on the same synthetic route before changing framing. The hook dependency warning at line 559 is unresolved.
 - public/sw.js still permits response.ok (including 206) into cache.put without a Range guard or rejection handler. Reproduce with seeking, check full-response fallback and isolate any fix from camera work.
 - Soundtrack playback assets are public. Resolve the AtlasAudio source mismatch in relive-soundtrack-sources.md and licensing before release review.
-- Track large bundle size, deprecated ESLint, missing emulator evidence, incomplete invitation flow, potentially orphaned data and token revocation separately. No production incidents inferred.
+- Track large bundle size, deprecated ESLint, remaining emulator cases, incomplete invitation flow, potentially orphaned data and token revocation separately. No production incidents inferred.

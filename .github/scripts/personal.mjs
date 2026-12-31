@@ -104,6 +104,7 @@ export async function verifyPersonal(suite) {
     const fresh = {...input,id:randomUUID(),title:'',note:'Just a note'}
     await store.writeDraft(fresh,attempt,0)
     const resumed = (await personalJournal(db,'alice').draftPage()).drafts[0]
+    stage = "concurrent submit"
     const submit = () => store.save(resumed.memory,resumed.op,resumed.version)
     assert.deepEqual(await Promise.all([submit(),submit()]),[1,1])
     assert.equal(await submit(),1)
@@ -112,7 +113,7 @@ export async function verifyPersonal(suite) {
     await assert.rejects(store.save({...fresh,id:randomUUID(),note:''},randomUUID()),/Add a title/)
     stdout.write('Passed private Memory contract\n')
   } catch (error) {
-    stdout.write('::error::Personal tests failed at ' + stage + ' ' + error.message.slice(0,400).replaceAll('\n',' ') + '\n')
+    stdout.write('::error::Personal tests failed at ' + stage + ' ' + error.message.slice(0,1600).replaceAll('\n',' ') + '\n')
     throw error
   }
 }

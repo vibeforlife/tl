@@ -114,7 +114,7 @@ export function personalJournal(db: Firestore, uid: string) {
     const refs = paths(id);
     const receipt = doc(user, 'operations', op);
     const revision = base + 1;
-    return runTransaction(db, async tx => {
+    const commit = (recover?: { error: unknown }) => runTransaction(db, async tx => {
       const prior = await tx.get(receipt);
       const body = base || prior.exists() ? await tx.get(refs.body) : undefined;
       if (prior.exists()) {
@@ -126,6 +126,7 @@ export function personalJournal(db: Firestore, uid: string) {
             (await tx.get(refs.route)).get('linkCount') === Number(linked)) return revision;
         throw new Error('This save has changed. Reload before retrying.');
       }
+      if (recover) throw recover.error;
       if (base && body?.get('revision') !== base) {
         throw new Error('This memory changed elsewhere. Reload before editing again.');
       }
@@ -134,7 +135,7 @@ export function personalJournal(db: Firestore, uid: string) {
       const pending = await tx.get(draft);
       if (pending.exists()) {
         if (pending.get('operationId') !== op || pending.get('revision') !== draftVersion) throw new Error(conflict);
-        tx.delete(draft);
+
       } else if (draftVersion) throw new Error(conflict);
       const now = serverTimestamp();
       const step = { revision, updatedAt: now };
@@ -148,8 +149,16 @@ export function personalJournal(db: Firestore, uid: string) {
       if (linked) {
         tx.set(refs.link, { memoryId: id, memoryRevision: revision, date, linkedAt: oldLink?.get('linkedAt') ?? now });
       } else if (oldLink?.exists()) tx.delete(refs.link);
+      if (pending.exists()) tx.delete(draft);
       return revision;
     });
+    try {
+      return await commit();
+    } catch (error) {
+      // A competing commit may consume the draft and receipt between reads.
+      // Reconcile only against the receipt and exact committed values, never rewrite.
+      return commit({ error });
+    }
   }
 
   return { initialize, read, page, save, draftPage, writeDraft };

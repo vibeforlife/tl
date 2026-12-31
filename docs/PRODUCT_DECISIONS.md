@@ -1,4 +1,11 @@
 # Decision register
 2026-12-22: Approved equal Journeys/Journals (B), canonical Memory with at most one Journey and multiple Journals (B), default Personal Journal plus custom journals (C), user-specified home order, On This Day inside Postcards, simplified expandable Quick Memory, one photo per Memory, optional mood across both, four views and All Memories, common filters/global search, Favourite/Milestone, defer saved searches. Private Notes on all three entities never shared. Approved reminders/prompts/heatmap/drafts, defer templates, exclude streaks/targets/gamification/AI prompts. Approved combined People profiles and optional attributes, travel-only travel stats, My Places/saved locations, no background tracking, Mapbox only. Approved universal Photobook, Year in Review, export/restore, Journey-only Relive/music/MP4, deferred external import/legacy/printing/AI narration. Approved five desktop destinations, mobile Quick Memory, contextual secondary views, preserve design and travel-only use. Approved GitHub-first ChatGPT/Codex workflow and foundation work.
 Rejected: travel as secondary pillar; duplicate Memory per collection; multiple photos; journal/life Relive; forced journaling; background tracking; rebuilding from scratch.
-Open: detailed sharing eight-point proposal not separately accepted; default Journal membership for travel-created entries; precise draft/validation behavior, dashboard metrics, notification implementation, staging provider/cost, migration design, private repo/hosting implications. Do not infer approval from adjacent decisions.
+Open: detailed sharing eight-point proposal not separately accepted; precise draft/validation behavior, dashboard metrics, notification implementation, staging provider/cost, migration design, private repo/hosting implications. Do not infer approval from adjacent decisions.
+
+## M1 owner decisions — approved for design
+
+- Travel Memories enter Personal Journal only by explicit choice. Editing grants no ownership. Journal membership grants no automatic sharing.
+- Deleting a Journal removes only its links, even when it is the last collection.
+- Deleting a Journey preserves every Journal-linked Memory and every other author's Memory. Keep remaining Memories and photos in All Memories by default. The owner may explicitly select deletion of their own Journey-only Memories and photos, with separate confirmation before permanent deletion.
+- Preserve other authors’ Private Notes. Retention does not extend the former Journey owner's access to another author's content.

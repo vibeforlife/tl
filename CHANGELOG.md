@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Record approved Journey deletion, Journal linking, ownership and sharing decisions for M1 discovery.
 - Close M0 via #4 and begin M1 architecture discovery. Authenticated acceptance remains open.
 - Document approved expansion to equal Journeys and Journals, GitHub-first development, roadmap and security requirements.
 - Add synthetic PR checks and require a manual main-only Pages release with separate job permissions. No application, dependency, data or rules changes.

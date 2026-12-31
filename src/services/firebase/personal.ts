@@ -1,0 +1,114 @@
+import {
+  collection, doc, getDocsFromServer, limit, orderBy, query, runTransaction,
+  serverTimestamp, startAfter, where,
+  type Firestore, type QueryDocumentSnapshot,
+} from 'firebase/firestore';
+
+export interface MemoryInput {
+  title: string;
+  date: string;
+  story: string;
+  note: string;
+  linked: boolean;
+}
+export interface PersonalMemory extends MemoryInput {
+  id: string;
+  revision: number;
+}
+
+export function personalJournal(db: Firestore, uid: string) {
+  const user = doc(db, 'users', uid);
+  const journal = doc(user, 'journals', 'personal');
+  const links = collection(journal, 'links');
+  const paths = (id: string) => ({
+    body: doc(db, 'memories', id),
+    route: doc(db, 'memoryRoutes', id),
+    note: doc(user, 'privateNotes', 'memory', 'items', id),
+    link: doc(links, id),
+  });
+
+  function initialize() {
+    return runTransaction(db, async tx => {
+      if (!(await tx.get(journal)).exists()) {
+        tx.set(journal, {
+          name: 'Personal Journal', ownerId: uid, state: 'active', revision: 1,
+          createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  }
+
+  function read(id: string): Promise<PersonalMemory> {
+    const refs = paths(id);
+    return runTransaction(db, async tx => {
+      const [body, note, route] = await Promise.all([tx.get(refs.body), tx.get(refs.note), tx.get(refs.route)]);
+      if (!body.exists() || !note.exists() || !route.exists() ||
+          body.get('revision') !== route.get('revision') || body.get('revision') !== note.get('revision')) {
+        throw new Error('This memory is unavailable.');
+      }
+      return {
+        id, revision: body.get('revision'), title: body.get('title'), date: body.get('date'),
+        story: body.get('story'), linked: route.get('linkCount') === 1, note: note.get('text'),
+      };
+    });
+  }
+
+  async function page(linked: boolean, cursor?: QueryDocumentSnapshot) {
+    const source = linked ? links : query(collection(db, 'memories'),
+      where('authorId', '==', uid), where('state', '==', 'active'),
+      where('journeyId', '==', null), where('schemaVersion', '==', 1));
+    const result = await getDocsFromServer(query(source, orderBy('date', 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []), limit(25)));
+    const items = await Promise.all(result.docs.map(async snapshot => {
+      const memory = await read(snapshot.id);
+      if (linked && (!memory.linked || memory.revision !== snapshot.get('memoryRevision'))) {
+        throw new Error('The journal changed. Refresh to see the latest entries.');
+      }
+      return memory;
+    }));
+    return { items, cursor: result.size === 25 ? result.docs[24] : undefined };
+  }
+
+  async function save(input: PersonalMemory, op: string) {
+    const { id, revision: base, date, linked, note, title, story } = input;
+    if (![title, story, note].some(value => value.trim())) throw new Error('Add a title, story or private note.');
+    if (!date || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+      throw new Error('Choose a valid date.');
+    }
+    const refs = paths(id);
+    const receipt = doc(user, 'operations', op);
+    const revision = base + 1;
+    return runTransaction(db, async tx => {
+      const prior = await tx.get(receipt);
+      const body = base || prior.exists() ? await tx.get(refs.body) : undefined;
+      if (prior.exists()) {
+        // Compare the actual committed fields. A caller-supplied digest proves nothing.
+        if (prior.get('memoryId') === id && prior.get('resultingRevision') === revision &&
+            body?.get('lastOperationId') === op && body.get('title') === title &&
+            body.get('story') === story && body.get('date') === date &&
+            (await tx.get(refs.note)).get('text') === note &&
+            (await tx.get(refs.route)).get('linkCount') === Number(linked)) return revision;
+        throw new Error('This save has changed. Reload before retrying.');
+      }
+      if (base && body?.get('revision') !== base) {
+        throw new Error('This memory changed elsewhere. Reload before editing again.');
+      }
+      const oldLink = base ? await tx.get(refs.link) : undefined;
+      const now = serverTimestamp();
+      const step = { revision, updatedAt: now };
+      const createdAt = body?.get('createdAt') ?? now;
+      tx.set(refs.body, { ...step, createdAt, authorId: uid, schemaVersion: 1, state: 'active',
+        journeyId: null, title, story, date, lastOperationId: op });
+      tx.set(refs.route, { ...step, authorId: uid, state: 'active', source: 'personal', epoch: 1,
+        linkCount: Number(linked), linkRevision: revision, lastOperationId: op });
+      tx.set(receipt, { action: 'save', memoryId: id, resultingRevision: revision, epoch: 1, committedAt: now });
+      tx.set(refs.note, { ...step, createdAt, text: note });
+      if (linked) {
+        tx.set(refs.link, { memoryId: id, memoryRevision: revision, date, linkedAt: oldLink?.get('linkedAt') ?? now });
+      } else if (oldLink?.exists()) tx.delete(refs.link);
+      return revision;
+    });
+  }
+
+  return { initialize, read, page, save };
+}

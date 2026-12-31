@@ -4,6 +4,7 @@ set -euo pipefail
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cp firestore.rules storage.rules .github/scripts/rules.mjs "$scratch/"
+cp .github/scripts/personal.mjs src/services/firebase/personal.ts "$scratch/"
 cp .github/emulators/package*.json src/services/firebase/{entries,journeys}.ts "$scratch/"
 echo "export const db = globalThis.fixtureDb" > "$scratch/firestore"
 cd "$scratch"
@@ -22,3 +23,4 @@ npm ci --no-audit --no-fund
 node_modules/.bin/firebase emulators:exec --only firestore,storage --project demo-tl "node rules.mjs" | tee results.log
 grep -Fq 'Passed entry, People, role, invitation and Relive checks' results.log
 grep -Fq 'Passed Storage and membership revocation checks' results.log
+grep -Fq 'Passed private Memory contract' results.log

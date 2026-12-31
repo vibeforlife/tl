@@ -122,6 +122,120 @@ service cloud.firestore {
         && journeyRole(journeyId) == 'owner';
     }
 
+    // M2 private text slice. Only one Journal and one writer are enabled.
+    function self(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    function personalId(id) {
+      return id is string && id.matches('[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}');
+    }
+    function personalBody(mid) {
+      return /databases/$(database)/documents/memories/$(mid);
+    }
+    function personalRoute(mid) {
+      return /databases/$(database)/documents/memoryRoutes/$(mid);
+    }
+    function personalLink(uid, mid) {
+      return /databases/$(database)/documents/users/$(uid)/journals/personal/links/$(mid);
+    }
+    function personalOperation(uid, op) {
+      return /databases/$(database)/documents/users/$(uid)/operations/$(op);
+    }
+    function validText(d) {
+      return d.title is string && d.title.size() <= 180
+        && d.story is string && d.story.size() <= 20000
+        && d.date is string && d.date.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+    }
+    function validStep(d) {
+      return d.revision is int && d.updatedAt == request.time
+        && (resource == null ? d.revision == 1 : d.revision == resource.data.revision + 1);
+    }
+    function ownsPersonal(d) {
+      return self(d.authorId) && d.journeyId == null && d.state == 'active' && d.schemaVersion == 1;
+    }
+    // Each companion write must accompany a fresh body revision, even if
+    // the client guesses a previous operation ID or supplies an old receipt.
+    function accompanies(uid, mid, rev) {
+      let body = getAfter(personalBody(mid)).data;
+      return self(uid) && body.authorId == uid && ownsPersonal(body)
+        && body.revision == rev
+        && !exists(personalOperation(uid, body.lastOperationId));
+    }
+    function completeCommit(uid, mid, d) {
+      let route = getAfter(personalRoute(mid)).data;
+      let receipt = personalOperation(uid, d.lastOperationId);
+      let link = personalLink(uid, mid);
+      let note = getAfter(/databases/$(database)/documents/users/$(uid)/privateNotes/memory/items/$(mid)).data;
+      return route.authorId == uid && route.source == 'personal' && route.epoch == 1
+        && route.state == 'active' && route.lastOperationId == d.lastOperationId
+        && route.revision == d.revision && note.revision == d.revision
+        && (d.title.size() > 0 || d.story.size() > 0 || note.text.size() > 0)
+        && !exists(receipt) && getAfter(receipt).data.memoryId == mid
+        && getAfter(receipt).data.resultingRevision == d.revision
+        && (route.linkCount == 1
+          ? getAfter(link).data.memoryRevision == d.revision
+          : !existsAfter(link));
+    }
+    match /memories/{mid} {
+      allow get: if ownsPersonal(resource.data);
+      allow list: if ownsPersonal(resource.data) && request.query.limit <= 25;
+      allow create, update: if personalId(mid) && ownsPersonal(request.resource.data)
+        && request.resource.data.keys().hasOnly(['authorId','state','schemaVersion','journeyId','title','story','date','revision','lastOperationId','createdAt','updatedAt'])
+        && validText(request.resource.data) && validStep(request.resource.data)
+        && personalId(request.resource.data.lastOperationId)
+        && (resource == null ? request.resource.data.createdAt == request.time
+          : ownsPersonal(resource.data) && resource.data.createdAt == request.resource.data.createdAt)
+        && completeCommit(request.auth.uid, mid, request.resource.data);
+    }
+    match /memoryRoutes/{mid} {
+      allow get: if self(resource.data.authorId) && resource.data.source == 'personal';
+      allow create, update: if request.resource.data.keys().hasOnly(['authorId','state','source','epoch','revision','linkCount','linkRevision','lastOperationId','updatedAt'])
+        && request.resource.data.source == 'personal' && request.resource.data.state == 'active'
+        && request.resource.data.epoch == 1 && validStep(request.resource.data)
+        && request.resource.data.linkCount in [0, 1]
+        && request.resource.data.linkRevision == request.resource.data.revision
+        && (resource == null || (self(resource.data.authorId) && resource.data.source == 'personal'
+          && resource.data.state == 'active' && resource.data.epoch == 1))
+        && accompanies(request.resource.data.authorId, mid, request.resource.data.revision);
+    }
+    match /users/{uid}/operations/{op} {
+      allow get: if self(uid);
+      allow create: if self(uid) && personalId(op) && personalId(request.resource.data.memoryId)
+        && request.resource.data.keys().hasOnly(['memoryId','resultingRevision','epoch','action','committedAt'])
+        && request.resource.data.committedAt == request.time && request.resource.data.epoch == 1
+        && request.resource.data.action == 'save'
+        && getAfter(personalBody(request.resource.data.memoryId)).data.lastOperationId == op
+        && accompanies(uid, request.resource.data.memoryId, request.resource.data.resultingRevision);
+    }
+    match /users/{uid}/journals/personal {
+      allow get: if self(uid);
+      allow create: if self(uid)
+        && request.resource.data == {'ownerId':uid,'name':'Personal Journal','state':'active','revision':1,'createdAt':request.time,'updatedAt':request.time};
+      match /links/{mid} {
+        allow get: if self(uid);
+        allow list: if self(uid) && request.query.limit <= 25;
+        allow create, update: if self(uid)
+          && existsAfter(/databases/$(database)/documents/users/$(uid)/journals/personal)
+          && request.resource.data.keys().hasOnly(['memoryId','date','memoryRevision','linkedAt'])
+          && request.resource.data.memoryId == mid
+          && request.resource.data.linkedAt == (resource == null ? request.time : resource.data.linkedAt)
+          && accompanies(uid, mid, request.resource.data.memoryRevision)
+          && getAfter(personalBody(mid)).data.date == request.resource.data.date
+          && getAfter(personalRoute(mid)).data.linkCount == 1;
+        allow delete: if self(uid) && getAfter(personalRoute(mid)).data.linkCount == 0
+          && accompanies(uid, mid, resource.data.memoryRevision + 1);
+      }
+    }
+    match /users/{uid}/privateNotes/memory/items/{mid} {
+      allow get: if self(uid);
+      allow create, update: if self(uid)
+        && request.resource.data.keys().hasOnly(['text','revision','updatedAt','createdAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 20000
+        && request.resource.data.createdAt == (resource == null ? request.time : resource.data.createdAt)
+        && validStep(request.resource.data)
+        && accompanies(uid, mid, request.resource.data.revision);
+    }
+
     match /users/{userId} {
       allow read, create, update: if signedIn() && request.auth.uid == userId;
 

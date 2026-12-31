@@ -236,6 +236,21 @@ service cloud.firestore {
         && accompanies(uid, mid, request.resource.data.revision);
     }
 
+    // Draft text (including draftNote) is never an alternative write path to saved notes.
+    match /users/{uid}/drafts/{mid} {
+      allow get, delete: if self(uid);
+      allow list: if self(uid) && request.query.limit <= 25;
+      allow create, update: if self(uid) && personalId(mid) && validStep(request.resource.data)
+        && request.resource.data.keys().hasOnly(['title','story','date','draftNote','linked','operationId','baseRevision','revision','updatedAt'])
+        && validText(request.resource.data)
+        && request.resource.data.draftNote is string && request.resource.data.draftNote.size() <= 20000
+        && request.resource.data.linked is bool && personalId(request.resource.data.operationId)
+        && request.resource.data.baseRevision is int && request.resource.data.baseRevision >= 0
+        && !exists(personalOperation(uid, request.resource.data.operationId))
+        && (resource == null || (resource.data.operationId == request.resource.data.operationId
+          && resource.data.baseRevision == request.resource.data.baseRevision));
+    }
+
     match /users/{userId} {
       allow read, create, update: if signedIn() && request.auth.uid == userId;
 

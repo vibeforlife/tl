@@ -88,6 +88,28 @@ export async function verifyPersonal(suite) {
     assert.equal((await store.page(true)).items.length, 0)
     assert.deepEqual((await store.page(false)).items, [{...edited, revision:3, linked:false}])
     assert.equal((await personalJournal(bob,'bob').page(false)).items.length, 0)
+    stage = 'draft note isolation and cancel'
+    const edit = {...edited,revision:3,linked:false,note:'Draft only'}
+    const draftOp = randomUUID()
+    const version = await store.writeDraft(edit,draftOp,0)
+    await assertFails(bob.doc('users/alice/drafts/'+id).get())
+    await assertFails(bob.collection('users/alice/drafts').limit(25).get())
+    await assert.rejects(store.writeDraft(edit,draftOp,0),/changed elsewhere/)
+    assert.equal((await store.read(id)).note,'Changed')
+    assert.equal((await store.draftPage()).drafts[0].memory.note,'Draft only')
+    await store.writeDraft(edit,draftOp,version,true)
+    assert.equal((await store.read(id)).note,'Changed')
+    stage = 'resume interrupted submission'
+    const attempt = randomUUID()
+    const fresh = {...input,id:randomUUID(),title:'',note:'Just a note'}
+    await store.writeDraft(fresh,attempt,0)
+    const resumed = (await personalJournal(db,'alice').draftPage()).drafts[0]
+    const submit = () => store.save(resumed.memory,resumed.op,resumed.version)
+    assert.deepEqual(await Promise.all([submit(),submit()]),[1,1])
+    assert.equal(await submit(),1)
+    assert.equal((await store.draftPage()).drafts.length,0)
+    assert.equal((await store.page(true)).items.length,1)
+    await assert.rejects(store.save({...fresh,id:randomUUID(),note:''},randomUUID()),/Add a title/)
     stdout.write('Passed private Memory contract\n')
   } catch (error) {
     stdout.write('::error::Personal tests failed at ' + stage + ' ' + error.message.slice(0,400).replaceAll('\n',' ') + '\n')

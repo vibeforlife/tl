@@ -1,0 +1,235 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { db } from '../../services/firebase/firestore';
+import { personalJournal, type PersonalMemory } from '../../services/firebase/personal';
+import './personal.css';
+
+type Store = ReturnType<typeof personalJournal>;
+type Draft = { memory: PersonalMemory; op: string; version: number };
+type View = 'journal' | 'all' | 'drafts';
+
+function start(memory?: PersonalMemory): Draft {
+  const now = new Date();
+  const date = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return { op: crypto.randomUUID(), version: 0, memory: memory ?? {
+    id: crypto.randomUUID(), revision: 0, title: '', story: '', date, note: '', linked: true,
+  } };
+}
+
+function message(error: unknown) {
+  return error instanceof Error && error.name === 'Error' ? error.message :
+    'Could not reach your journal. Check your connection and try again.';
+}
+
+function Editor({ store, draft, finish, setExit }: {
+  store: Store; draft: Draft; finish: (view: View) => void; setExit: (exit: () => void) => void;
+}) {
+  const [memory, setMemory] = useState(draft.memory);
+  const [status, setStatus] = useState(draft.version ? 'Draft saved' : '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  const version = useRef(draft.version);
+  const pending = useRef(Promise.resolve());
+  const persisted = useRef(draft.memory);
+  const changed = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const editing = memory.revision > 0;
+
+  // Serialize draft writes so a slower earlier response cannot replace later text.
+  function persist(value: PersonalMemory) {
+    const task = pending.current.then(async () => {
+      if (persisted.current === value) return;
+      version.current = await store.writeDraft(value, draft.op, version.current);
+      persisted.current = value;
+    });
+    pending.current = task.catch(() => undefined);
+    return task;
+  }
+
+  function change(patch: Partial<PersonalMemory>) {
+    const value = { ...memory, ...patch };
+    setMemory(value);
+    changed.current = true;
+    setError('');
+    setStatus('Unsaved changes');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      void persist(value).then(() => {
+        if (persisted.current === value) setStatus('Draft saved');
+      }).catch(() => setStatus('Draft not saved. Check your connection.'));
+    }, 600);
+  }
+
+  async function complete(action: 'save' | 'keep' | 'cancel') {
+    if (locked.current) return;
+    if (action === 'cancel' && (changed.current || version.current) &&
+        !window.confirm('Discard this draft? Saved memories and Private Notes will stay unchanged.')) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    window.clearTimeout(timer.current);
+    try {
+      await pending.current;
+      if (action === 'cancel') {
+        if (version.current) await store.writeDraft(memory, draft.op, version.current, true);
+      } else {
+        await persist(memory);
+        if (action === 'save') await store.save(memory, draft.op, version.current);
+      }
+      changed.current = false;
+      finish(action === 'keep' ? 'drafts' : memory.linked ? 'journal' : 'all');
+    } catch (reason) {
+      setError(message(reason));
+      setStatus(version.current ? 'Check your saved draft before leaving.' : 'Changes not saved');
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    setExit(() => { void complete('keep'); });
+  });
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (changed.current) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => {
+      window.clearTimeout(timer.current);
+      window.removeEventListener('beforeunload', guard);
+    };
+  }, []);
+
+  return <form onSubmit={event => { event.preventDefault(); void complete('save'); }}>
+    <h2 id="pj-title">{editing ? 'Edit Memory' : 'Quick Memory'}</h2>
+    <p className="pj-sub">Just for you · {memory.linked ? 'Personal Journal' : 'All Memories'}</p>
+    <fieldset disabled={busy}>
+      <div className="pj-row">
+        <label>Title<input value={memory.title} maxLength={180} placeholder="Give this moment a name"
+          onChange={event => change({ title: event.target.value })} /></label>
+        <label>Date<input required type="date" value={memory.date}
+          onChange={event => change({ date: event.target.value })} /></label>
+      </div>
+      <label>Story<textarea rows={4} maxLength={20000} placeholder="What would you like to remember?"
+        value={memory.story} onChange={event => change({ story: event.target.value })} /></label>
+      <label>Private Note<textarea rows={2} maxLength={20000} placeholder="Only you can read this"
+        value={memory.note} onChange={event => change({ note: event.target.value })} /></label>
+      <small>Draft notes stay separate until you save this Memory.</small>
+      <label className="pj-check"><input type="checkbox" checked={memory.linked}
+        onChange={event => change({ linked: event.target.checked })} /> Include in Personal Journal</label>
+      {!memory.linked && <small>Kept in All Memories, outside your Journal.</small>}
+      <div role="status">{status}</div>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <div className="pj-buttons">
+        <button className="text-button text-button--quiet" type="button" onClick={() => void complete('cancel')}>Cancel</button>
+        <button className="text-button" type="button" onClick={() => void complete('keep')}>Keep draft</button>
+        <button className="primary-button">{busy ? 'Saving…' : editing ? 'Save changes' : 'Save Memory'}</button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+function Timeline({ store, view, edit }: { store: Store; view: View; edit: (draft: Draft) => void }) {
+  const [entries, setEntries] = useState<Draft[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const cursor = useRef<Awaited<ReturnType<Store['page']>>['cursor']>(undefined);
+
+  async function load(signal?: AbortSignal) {
+    setLoading(true);
+    setError('');
+    try {
+      const result = view === 'drafts' ? await store.draftPage(cursor.current)
+        : await store.page(view === 'journal', cursor.current);
+      if (signal?.aborted) return;
+      cursor.current = result.cursor;
+      const more = 'drafts' in result ? result.drafts : result.items.map(start);
+      setEntries(old => [...new Map([...old, ...more].map(item => [item.memory.id, item])).values()]);
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+    // Timeline is keyed by view and account. Pagination stays local to that instance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return <>
+    <p className="pj-sub">{view === 'drafts' ? 'Resume an unfinished Memory or edit.' :
+      view === 'all' ? 'All your personal Memories, including those outside the Journal.' : 'Your private timeline · Newest first'}</p>
+    <div className="pj-list">
+      {entries.map(item => {
+        const m = item.memory;
+        const day = new Date(m.date + 'T12:00:00');
+        return <article key={m.id}>
+          <time dateTime={m.date}>{day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</time>
+          <div>
+            <h3>{m.title || (m.story ? 'Untitled Memory' : 'Private Note')}</h3>
+            {m.story && <p>{m.story}</p>}
+            {m.note && <small>{view === 'drafts' ? 'Draft Private Note' : 'Private Note'} · Only you</small>}
+          </div>
+          <button className="text-button" onClick={() => edit(item)}>{view === 'drafts' ? 'Resume' : 'Edit'}</button>
+        </article>;
+      })}
+    </div>
+    {loading ? <p role="status">Opening…</p> : error ?
+      <p role="alert">{error} <button className="text-button" onClick={() => void load()}>Retry</button></p> :
+      !entries.length ? <p className="pj-empty">{view === 'drafts' ? 'No drafts to resume.' : 'Your next Memory starts here.'}</p> :
+      cursor.current && <button className="text-button" onClick={() => void load()}>Show more</button>}
+  </>;
+}
+
+function JournalDialog({ uid, quick, close }: { uid: string; quick: boolean; close: () => void }) {
+  const store = useMemo(() => personalJournal(db, uid), [uid]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const exit = useRef<() => void>(close);
+  const [draft, setDraft] = useState<Draft | null>(() => quick ? start() : null);
+  const [view, setView] = useState<View>('journal');
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    void store.initialize().then(() => setReady(true)).catch(reason => setError(message(reason)));
+    return () => element.close();
+  }, [store]);
+  useEffect(() => { dialog.current?.scrollTo(0, 0); }, [draft, view]);
+
+  return createPortal(<dialog ref={dialog} className="pj" aria-labelledby="pj-title"
+    onCancel={event => { event.preventDefault(); if (draft && ready) exit.current(); else close(); }}>
+    <header><span className="eyebrow">TRAVEL LORE</span>
+      <button className="text-button" onClick={() => draft && ready ? exit.current() : close()}>
+        {draft && ready ? 'Back to journal' : 'Close'}
+      </button>
+    </header>
+    {!ready ? <p id="pj-title" role="status">{error || 'Opening your journal…'}</p> :
+      draft ? <Editor store={store} draft={draft} setExit={fn => { exit.current = fn; }}
+        finish={next => { setView(next); setDraft(null); }} /> :
+        <>
+          <h2 id="pj-title">{view === 'all' ? 'All Memories' : view === 'drafts' ? 'Drafts' : 'Personal Journal'}</h2>
+          <nav aria-label="Personal memories">
+            {(['journal', 'all', 'drafts'] as const).map(key =>
+              <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>
+                {{ journal: 'Journal', all: 'All Memories', drafts: 'Drafts' }[key]}
+              </button>)}
+          </nav>
+          <button className="primary-button" onClick={() => setDraft(start())}>＋ Quick Memory</button>
+          <Timeline key={view} store={store} view={view} edit={setDraft} />
+        </>}
+  </dialog>, document.body);
+}
+
+export function PersonalActions({ uid }: { uid: string }) {
+  const [mode, setMode] = useState<'quick' | 'journal' | null>(null);
+  return <>
+    <button className="td-create-journey-trigger" onClick={() => setMode('quick')}>＋ Quick Memory</button>
+    <button className="text-button pj-open" onClick={() => setMode('journal')}>Personal Journal</button>
+    {mode && <JournalDialog uid={uid} quick={mode === 'quick'} close={() => setMode(null)} />}
+  </>;
+}

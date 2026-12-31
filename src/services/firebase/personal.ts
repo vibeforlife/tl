@@ -69,7 +69,43 @@ export function personalJournal(db: Firestore, uid: string) {
     return { items, cursor: result.size === 25 ? result.docs[24] : undefined };
   }
 
-  async function save(input: PersonalMemory, op: string) {
+  const drafts = collection(user, 'drafts');
+  const conflict = 'This draft changed elsewhere. Reopen the journal to resume the latest version.';
+
+  async function draftPage(cursor?: QueryDocumentSnapshot) {
+    const result = await getDocsFromServer(query(drafts, orderBy('updatedAt', 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []), limit(25)));
+    return {
+      drafts: result.docs.map(snapshot => {
+        const { title, story, date, linked, draftNote, baseRevision, revision, operationId } = snapshot.data();
+        return {
+          memory: { id: snapshot.id, title, story, date, linked, note: draftNote, revision: baseRevision },
+          version: revision as number, op: operationId as string,
+        };
+      }),
+      cursor: result.size === 25 ? result.docs[24] : undefined,
+    };
+  }
+
+  async function writeDraft(input: PersonalMemory, op: string, version: number, discard = false) {
+    const ref = doc(drafts, input.id);
+    return runTransaction(db, async tx => {
+      const existing = await tx.get(ref);
+      if (existing.exists() ? existing.get('revision') !== version || existing.get('operationId') !== op : version !== 0) {
+        throw new Error(conflict);
+      }
+      if (discard) {
+        if (existing.exists()) tx.delete(ref);
+        return 0;
+      }
+      const { title, story, date, note, linked, revision } = input;
+      tx.set(ref, { title, story, date, linked, draftNote: note, baseRevision: revision,
+        operationId: op, revision: version + 1, updatedAt: serverTimestamp() });
+      return version + 1;
+    });
+  }
+
+  async function save(input: PersonalMemory, op: string, draftVersion = 0) {
     const { id, revision: base, date, linked, note, title, story } = input;
     if (![title, story, note].some(value => value.trim())) throw new Error('Add a title, story or private note.');
     if (!date || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
@@ -94,6 +130,12 @@ export function personalJournal(db: Firestore, uid: string) {
         throw new Error('This memory changed elsewhere. Reload before editing again.');
       }
       const oldLink = base ? await tx.get(refs.link) : undefined;
+      const draft = doc(drafts, id);
+      const pending = await tx.get(draft);
+      if (pending.exists()) {
+        if (pending.get('operationId') !== op || pending.get('revision') !== draftVersion) throw new Error(conflict);
+        tx.delete(draft);
+      } else if (draftVersion) throw new Error(conflict);
       const now = serverTimestamp();
       const step = { revision, updatedAt: now };
       const createdAt = body?.get('createdAt') ?? now;
@@ -110,5 +152,5 @@ export function personalJournal(db: Firestore, uid: string) {
     });
   }
 
-  return { initialize, read, page, save };
+  return { initialize, read, page, save, draftPage, writeDraft };
 }

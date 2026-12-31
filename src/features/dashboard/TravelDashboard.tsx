@@ -1,3 +1,4 @@
+import { PersonalActions } from '../personal/PersonalJournal';
 import type { Entry, Journey } from '../../types/domain';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -117,6 +118,7 @@ export function TravelDashboard({
   return (
     <main className="travel-dashboard">
       <div className="td-dashboard-actions">
+        <PersonalActions key={currentUserId} uid={currentUserId} />
         <button className="td-create-journey-trigger" type="button" onClick={onCreateJourney}>
           <span aria-hidden="true">＋</span> Create a Journey
         </button>

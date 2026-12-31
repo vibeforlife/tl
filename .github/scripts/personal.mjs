@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { stdout } from 'node:process'
+import { serverTimestamp } from 'firebase/firestore'
 import { assertFails } from '@firebase/rules-unit-testing'
 import { personalJournal } from './personal.ts'
 
@@ -46,6 +47,37 @@ export async function verifyPersonal(suite) {
     await assertFails(db.doc(receipt).update({resultingRevision:2}))
     await assertFails(db.doc(note).update({text:'silent'}))
     await assertFails(db.doc(link).update({date:'2026-05-05'}))
+    stage = 'malformed atomic writes'
+    // Match a real five-document update, corrupt just one invariant per attempt.
+    const previousRoute = (await db.doc(route).get()).data()
+    const previousLink = (await db.doc(link).get()).data()
+    const previousNote = (await db.doc(note).get()).data()
+    for (const [target, patch] of [
+      [body, {authorId:'bob'}], [body, {journeyId:'trip'}], [body, {privateNote:'hidden'}],
+      [body, {revision:4}], [route, {linkCount:0}], [route, {linkRevision:0}],
+      [route, {source:'managed'}], [route, {epoch:2}], [route, {lastOperationId:op}],
+      [link, {date:'2026-03-03'}], [link, {memoryId:randomUUID()}],
+      [note, {revision:1}], ['receipt', {resultingRevision:99}],
+      ['receipt', {memoryId:randomUUID()}], ['receipt', {requestFingerprint:'forged'}],
+      ['receipt', null], [route, null], [link, null], [note, null],
+    ]) {
+      const next = randomUUID()
+      const step = {revision:2,updatedAt:serverTimestamp()}
+      const batch = db.batch()
+      for (const [path, value] of [
+        [body, {...saved,...step,lastOperationId:next}],
+        [route, {...previousRoute,...step,linkRevision:2,lastOperationId:next}],
+        [link, {...previousLink,memoryRevision:2}],
+        [note, {...previousNote,...step}],
+        ['receipt', {action:'save',memoryId:id,epoch:1,resultingRevision:2,committedAt:serverTimestamp()}],
+      ]) {
+        if (path === target && !patch) continue
+        const ref = db.doc(path === 'receipt' ? 'users/alice/operations/'+next : path)
+        batch.set(ref, path === target ? {...value,...patch} : value)
+      }
+      await assertFails(batch.commit())
+    }
+    assert.equal((await store.read(id)).revision,1)
     stage = 'date and timeline'
     const edited = {...input, date:'2026-02-02', revision:1, note:'Changed'}
     await store.save(edited, randomUUID())

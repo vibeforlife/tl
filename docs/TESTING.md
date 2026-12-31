@@ -51,4 +51,17 @@ An in-memory synthetic check passed with two Journey entries sharing local ID 7,
 
 These are design assertions only. They do not establish SDK authorization, object recovery, offline safety or rollback after new edits. Before sharing require revocation evidence for copied URLs and stale grants. Before production migration require restore and rollback rehearsal including orphaned files, memberships, indexes, invitations, Relive records and intervening edits.
 
-M1 acceptance case (pending). With 20 owner-authored Journey Memories including eight linked to Journals, default deletion preserves all 20. Explicit confirmed deletion of the 12 Journey-only Memories preserves eight. Repeat with a collaborator and a late Journal link to verify neither becomes eligible for deletion.
+M1 retention case (synthetic exercise passed, application test pending). With 20 owner-authored Journey Memories including eight linked to Journals, default deletion preserves all 20. Explicit confirmed deletion of the 12 Journey-only Memories preserves eight. Repeat with a collaborator and a late Journal link to verify neither becomes eligible for deletion.
+
+## Detailed design acceptance
+
+Standalone synthetic assertions covered 64 combinations of selection, confirmation, authorship, Journal association, changed eligibility and certainty. An interrupted replay retained an edit, replacement object reference, revoked grant and tombstone. It rejected sequence gaps, stale epochs, stale revisions and changed retries. This models decisions in memory only. PR CI exercises the existing Journey implementation and rules. It does not verify the proposed schema.
+
+| Enablement gate | Required evidence before enabling |
+| --- | --- |
+| Private capture | Race two default Journal initializations and retry a double save. Require one body and one link. Deny foreign document, query, draft, photo and note access. Test empty, text-only, note-only and photo-only validation as fields become available. |
+| Personal privacy | Remove last link, delete a custom Journal, paginate equal dates, retry stale links and verify All Memories deduplication. Verify zero note signals in shared reads, search, caches and PDFs. Round-trip own backup with original bytes and separate personal PDF consent. |
+| Offline persistence | Interrupt sync, switch accounts offline, reconnect with old tokens and reject stale drafts. Verify cache isolation, Range handling and no prior-account content. |
+| Journey compatibility | Reuse an entry ID in two Journeys, preserve creator, legacy People, refs, manual and Mapbox metadata, dates, photos, grants, navigation, PDF and curated Relive order. Exercise denied alias lookups, invalid roles, missing parents and old-client writes on both stores. |
+| Detachment and sharing | Recheck late links, changing grants and collaborators at confirmation. No hidden counts or private metadata. Verify author's retained bytes, prior collaborator denial and copied-URL replay denial before sharing. |
+| Migration | Interrupt each checkpoint, replay twice and roll back after edits, deletes and media replacements. Verify original bytes, permissions, references, no orphans and no lost acknowledged writes. Fail closed on missing event, collision, unexpected alias reuse or ambiguous authorship. |

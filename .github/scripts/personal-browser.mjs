@@ -111,9 +111,10 @@ try {
       stage = width + ' journey restoration'
       await page.reload()
       await page.getByRole('heading',{name,exact:true}).waitFor()
-      await button('← Back to journeys').click()
+      await button('← Your journeys').click()
+      stage = width + ' journey back to list'
       await page.getByText(name,{exact:true}).click()
-      await button('← Back to journeys').click()
+      await button('← Your journeys').click()
       await go('Home')
       await page.getByText(name,{exact:true}).first().waitFor()
       stage = width + ' travel count'
@@ -300,6 +301,7 @@ try {
     await homeShot('mixed-home')
     await go('All Memories')
     await page.locator('.library-memory').filter({hasText:'Lighthouse'}).waitFor()
+    await page.locator('.library-memory').filter({hasText:'Wharf at dawn'}).waitFor()
     assert.equal(await page.locator('.library-memory').count(),3)
     await label('Search All Memories').fill('blue notebook')
     assert.equal(await page.locator('.library-memory').count(),0)
@@ -311,7 +313,7 @@ try {
     stage = width + ' combined Journey entry and Back'
     await page.locator('.library-memory').filter({hasText:'Wharf at dawn'}).click()
     await page.locator('[data-entry-id]').filter({hasText:'Wharf at dawn'}).first().waitFor()
-    await button('← Back to journeys').click()
+    await button('← Your journeys').click()
     await label('Search All Memories').waitFor()
     stage = width + ' People and Back'
     await go('People')

@@ -32,6 +32,7 @@ function Editor({ store, draft, finish, setExit }: {
   const version = useRef(draft.version);
   const pending = useRef(Promise.resolve());
   const persisted = useRef(draft.memory);
+  const latest = useRef(draft.memory);
   const changed = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const editing = memory.revision > 0;
@@ -49,6 +50,7 @@ function Editor({ store, draft, finish, setExit }: {
 
   function change(patch: Partial<PersonalMemory>) {
     const value = { ...memory, ...patch };
+    latest.current = value;
     setMemory(value);
     changed.current = true;
     setError('');
@@ -56,7 +58,10 @@ function Editor({ store, draft, finish, setExit }: {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       void persist(value).then(() => {
-        if (persisted.current === value) setStatus('Draft saved');
+        if (latest.current === value) {
+          changed.current = false;
+          setStatus('Draft saved');
+        }
       }).catch(() => setStatus('Draft not saved. Check your connection.'));
     }, 600);
   }
@@ -78,7 +83,7 @@ function Editor({ store, draft, finish, setExit }: {
         if (action === 'save') await store.save(memory, draft.op, version.current);
       }
       changed.current = false;
-      finish(action === 'keep' ? 'drafts' : memory.linked ? 'journal' : 'all');
+      finish(action === 'keep' && version.current ? 'drafts' : memory.linked ? 'journal' : 'all');
     } catch (reason) {
       setError(message(reason));
       setStatus(version.current ? 'Check your saved draft before leaving.' : 'Changes not saved');
@@ -121,6 +126,9 @@ function Editor({ store, draft, finish, setExit }: {
       {!memory.linked && <small>Kept in All Memories, outside your Journal.</small>}
       <div role="status">{status}</div>
       {error && <p className="auth-error" role="alert">{error}</p>}
+      {error && <button className="text-button" type="button" onClick={() => {
+        if (window.confirm('Leave without saving local changes? Existing server drafts will remain.')) finish('drafts');
+      }}>Leave without saving</button>}
       <div className="pj-buttons">
         <button className="text-button text-button--quiet" type="button" onClick={() => void complete('cancel')}>Cancel</button>
         <button className="text-button" type="button" onClick={() => void complete('keep')}>Keep draft</button>

@@ -1,3 +1,11 @@
+# M2 private capture
+
+[Foundation checks](https://github.com/vibeforlife/tl/actions/runs/53031471158) passed before UI work. For the combined run use the PR workflow on Node 22 with Java 21, Chrome and npm ci. Set M2_SHOTS to an empty absolute directory and run `bash .github/scripts/test-rules.sh` from the root. Omitting M2_SHOTS runs the SDK suite alone. Use only demo-tl. The harness connects to loopback emulators and restricts browser requests to local ports.
+
+- personal.mjs exercises direct SDK denials, concurrent retries, draft conflicts, changed dates, account boundaries and unlinking. Interruption is simulated by resuming a persisted draft and replaying a commit.
+- personal-browser.mjs signs up synthetic accounts at 1440×940 and 390×844 in Chrome, checks defaults, reload/resume, cancel with a changed note, date edits, unlink and sign-out/account isolation. Review journal-screens on the PR run.
+- This covers online capture only. Physical devices, production index readiness, broad authenticated Journey regression and offline account switching remain separate checks. No durable persistence or production verification.
+
 # M0 verification
 
 Clean main 989b7dc51a8229acb7237abb6bf3d3c83e0eff8c on Linux x64, Node 22.24.0 and npm 10.9.4. Lockfile resolutions include React 19.2.8, TypeScript 5.8.3, Firebase 12.18.0, Mapbox GL 3.30.0, jsPDF 4.2.1, Vite 7.3.6 (supports Node >=22.12), Vitest 3.2.7 and ESLint 9.39.5.

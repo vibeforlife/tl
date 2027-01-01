@@ -1,6 +1,8 @@
 # M1 detailed design · phased coexistence
 
-Proposed contract for review. No schema, rules or service has been deployed. In paths below, U is the authenticated UID, M an immutable random UUID, J a Journey ID, E its original entry ID, K a Journal ID and R a unique operation ID. IDs occupy single path segments. Use server timestamps for audit fields, local YYYY-MM-DD for experience dates, optional local HH:mm for time. Keep absent fields absent on import.
+Accepted target contract. No schema, rules or service has been deployed. In paths below, U is the authenticated UID, M an immutable random UUID, J a Journey ID, E its original entry ID, K a Journal ID and R a unique operation ID. IDs occupy single path segments. Use server timestamps for audit fields, local YYYY-MM-DD for experience dates, optional local HH:mm for time. Keep absent fields absent on import.
+
+**M2.1–2.2 subset.** Only standalone personal text and zero or one Personal Journal link are enabled in development. Drafts store title, story, date, linked, draftNote, baseRevision, revision, operationId and updatedAt under the author-only draft path. This keeps an unfinished note separate from committed Private Notes and allows atomic draft removal. Personal receipts omit requestFingerprint. Retries compare the actual committed fields, revision, operation ID and link state. The table below describes the broader target.
 
 ## Firestore documents
 

@@ -44,6 +44,10 @@ body:has(.pj[open]) { overflow: hidden; }
 .pj article p { white-space: pre-wrap; line-height: 1.55; color: #d1dcdd; margin: 8px 0; }
 .pj-empty { padding: 28px 0; border-top: 1px solid #29414c; color: #d5dedc; }
 @media (max-width: 680px) {
+  .pj { max-height: 96dvh; padding: 14px; }
+  .pj fieldset, .pj-row, .pj-buttons { gap: 8px; }
+  .pj header { margin-bottom: 4px; }
+  .pj textarea[rows="4"] { height: 96px; }
   .travel-dashboard .td-dashboard-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .travel-dashboard .td-dashboard-actions .td-create-journey-trigger { padding: 0 6px; }
   .pj-open { justify-self: center; margin: 0; }

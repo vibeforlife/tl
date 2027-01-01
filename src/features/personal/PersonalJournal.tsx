@@ -121,7 +121,8 @@ function Editor({ uid, books, store, draft, finish, setExit }: {
 
   return <form onSubmit={event => { event.preventDefault(); void complete('save'); }}>
     <h2 id="pj-title">{editing ? 'Edit Memory' : 'Quick Memory'}</h2>
-    <p className="pj-sub">Just for you · {memory.linked ? books.find(b => b.id === 'personal')?.name : 'All Memories'}</p>
+    <p className="pj-sub">Just for you · {books.filter(b => b.id === 'personal' ? memory.linked : extra.journals.includes(b.id))
+      .map(b => b.name).join(' · ') || 'All Memories'}</p>
     <fieldset disabled={busy || creating}>
       <div className="pj-row">
         <label>Title<input value={memory.title} maxLength={180} placeholder="Give this moment a name"
@@ -200,8 +201,9 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
     setLoading(true);
     setError('');
     try {
+      const source = book === 'personal' ? true : book;
       const result = view === 'drafts' ? await store.draftPage(cursor.current)
-        : await store.page(view === 'journal' ? (book === 'personal' || book) : false, cursor.current);
+        : await store.page(view === 'journal' ? source : false, cursor.current);
       if (signal?.aborted) return;
       cursor.current = result.cursor;
       const more = 'drafts' in result ? result.drafts : result.items.map(memory => ({ memory }));

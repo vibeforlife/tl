@@ -1,5 +1,7 @@
 # M2 private capture
 
+PR #7 adds synthetic multi-Journal create, rename, archive, unlink, resumption, date ordering, maximum transaction, metadata, People, country attribution and denial cases. Browser checks use two viewport sizes and the existing isolated harness. Inspect the details and custom Journal images in journal-screens. Mapbox network access stays blocked. Synthetic location fixtures and existing regression tests cover provenance. Authenticated live Mapbox, physical devices, production indexes and full Journey browser acceptance are outside this run.
+
 [Foundation checks](https://github.com/vibeforlife/tl/actions/runs/53031471158) passed before UI work. For the combined run use the PR workflow on Node 22 with Java 21, Chrome and npm ci. Set M2_SHOTS to an empty absolute directory and run `bash .github/scripts/test-rules.sh` from the root. Omitting M2_SHOTS runs the SDK suite alone. Use only demo-tl. The harness connects to loopback emulators and restricts browser requests to local ports.
 
 - personal.mjs exercises direct SDK denials, concurrent retries, draft conflicts, changed dates, account boundaries and unlinking. Interruption is simulated by resuming a persisted draft and replaying a commit.

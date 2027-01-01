@@ -37,6 +37,7 @@ export function Details({ uid, books, value, patch, pending }: {
   return <details onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>More details · Journals, mood, people and place</summary>
     <div className="pj-stack">
+      {books.length > 1 && <small>Choose up to four custom Journals.</small>}
       {books.filter(b => b.id !== 'personal' && (b.state === 'active' || value.journals.includes(b.id))).map(b => {
         const selected = value.journals.includes(b.id);
         return <label key={b.id} className="pj-check"><input type="checkbox" checked={selected}
@@ -54,7 +55,7 @@ export function Details({ uid, books, value, patch, pending }: {
         <label className="pj-check"><input type="checkbox" checked={value.milestone}
           onChange={e => patch({ milestone: e.target.checked })} />Milestone</label>
       </div>
-      <label>Private tags<input value={value.tags} maxLength={500} placeholder="family, weekends"
+      <label>Private tags<input value={value.tags} maxLength={500} placeholder="Up to 8, separated by commas"
         onChange={e => patch({ tags: e.target.value })} /></label>
       <label>People · up to three<select value="" disabled={value.peopleRefs.length >= 3} onChange={e => {
         const person = people.find(p => p.id === e.target.value);

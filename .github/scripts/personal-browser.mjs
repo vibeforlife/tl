@@ -179,9 +179,11 @@ try {
     await dialog.locator('summary').click()
     await label('Favourite').check()
     await label('Milestone').check()
-    await label('Mood').selectOption('4')
-    await label('Manual country').selectOption('CA')
+    stage = width + ' private metadata'
+    await dialog.getByRole('combobox',{name:'Mood'}).selectOption('4')
+    await dialog.getByRole('combobox',{name:'Manual country'}).selectOption('CA')
     await label('Private tags').fill('coast, family')
+    stage = width + ' inline person'
     await label('New person').fill('Ava')
     await button('Create and add').click()
     await button('Ava ×').waitFor()
@@ -194,6 +196,7 @@ try {
     await dialog.getByRole('heading',{name:'Harbour walks'}).waitFor()
     await dialog.locator('.pj-meta').filter({hasText:'Canada'}).waitFor()
     await shot('custom')
+    stage = width + ' archive settings'
     await dialog.getByRole('button',{name:'Settings',exact:true}).click()
     await label('Journal name').fill('Coastal walks')
     await page.getByRole('checkbox',{name:/Archive/}).check()

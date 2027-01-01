@@ -1,4 +1,9 @@
 # Security and privacy
+
+## M2.3 private capture
+
+Only the author can read details, draft, note, membership, route and personal body. No search, export or Journey integration was added. An emulator-only privileged fixture at the proposed private Storage path reproduced anonymous token replay while ordinary SDK access was denied. Do not enable uploads, replacement or covers until token-free delivery, immutable generations, independent author access and interrupted replacement/restore pass. No Storage rules changed.
+
 Private Notes on Memory/Journey/Journal are never shared. Store separately from readable shared documents; Firestore rules cannot redact fields on read. Enforce author-only access at data layer, including direct SDK requests; exclude from shared payloads, exports, search, caches, Relive, metadata and counts. Owner-only private backup; opt-in personal PDF. Existing Journey member roles owner/editor/viewer and Storage membership rules are baseline, not proof deployed rules match. Audit direct reads/writes, cross-account access, photo download URLs, revocation, membership changes, orphan cleanup, offline cache/logout, PWA and draft storage. No real personal data in GitHub/Codex. Synthetic fixtures only. Do not broaden rules for convenience. New private default and sharing details require confirmation before implementation; preserve existing permissions. E2EE/PIN/biometrics not assumed. Test unauthorized reads and writes for every entity and export path. Staging isolated from production.
 
 ## Repository rule review

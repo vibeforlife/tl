@@ -1,5 +1,5 @@
 # Consolidated backlog
-**M2 review.** Verify the private capture checks on #6. Before durable offline storage, prove authenticated account switching, cache isolation and correct HTTP 206 handling. Keep sharing blocked on revocation, live membership and valid roles. Require deletion recovery, backup/restore and post-edit rollback before migration.
+**M2 review.** Review #7. Keep Memory photos and Journal covers disabled until access, replacement, continuity and recovery pass. Before durable offline storage, prove authenticated account switching, cache isolation and correct HTTP 206 handling. Keep sharing blocked on revocation, live membership and valid roles. Require deletion recovery, backup/restore and post-edit rollback before migration.
 New scope R1–R10 in PRODUCT_REQUIREMENTS; roadmap maps delivery. Existing items below retained pending source verification, not assumed incomplete or complete.
 - TL-040 cross-Journey search/filter (superseded by R5); TL-041 Journey sort newest/oldest; TL-042 map return to world view (verify implementation).
 - People directory/dashboard polish, inline creation, country recent five expandable, searchable People selector, mobile split/replacement, popup, spacing: historical UI plan; verify current implementation and regressions.

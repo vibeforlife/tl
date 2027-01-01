@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import '../design/theme.css';
+import { destinations, type Destination } from '../features/home/library';
+import '../features/home/navigation.css';
 import { getAuthErrorMessage } from '../features/auth/authErrors';
 import { JourneyHome } from '../features/journeys/JourneyHome';
 import { signIn, signOut, signUp, subscribeToAuthState } from '../services/firebase/auth';
@@ -67,8 +69,8 @@ function BrandSplash() {
 
 function JourneyShell({ user }: { user: User }) {
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [homeRequest, setHomeRequest] = useState(0);
-  const [peopleRequest, setPeopleRequest] = useState(0);
+  const [request, navigate] = useState<{ name: Destination | 'Quick' }>();
+  const [active, setActive] = useState<Destination>('Home');
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
@@ -80,17 +82,13 @@ function JourneyShell({ user }: { user: User }) {
     }
   };
 
-  const handleHome = () => {
-    setHomeRequest((current) => current + 1);
-  };
-
   return (
     <div className="journey-shell">
       <header className="topbar">
         <button
           className="topbar__brand"
           type="button"
-          onClick={handleHome}
+          onClick={() => navigate({ name: 'Home' })}
           aria-label="Go to Travel Lore home"
         >
           <img
@@ -102,20 +100,21 @@ function JourneyShell({ user }: { user: User }) {
           <span className="topbar__wordmark">Travel Lore</span>
         </button>
 
-        <nav className="topbar__actions" aria-label="Main navigation">
-          <button className="text-button text-button--quiet" type="button" onClick={() => setPeopleRequest(value => value + 1)}>People</button>
-          <button
-          className="text-button text-button--quiet"
-          type="button"
-          onClick={handleSignOut}
-          disabled={isSigningOut}
-        >
-          {isSigningOut ? 'Signing out…' : 'Sign out'}
-          </button>
+        <nav className="main-destinations" aria-label="Main navigation">
+          {destinations.map(name => <button type="button" key={name}
+            aria-current={active === name ? 'page' : undefined}
+            onClick={() => navigate({ name })}>{name}</button>)}
         </nav>
+        <div className="topbar__actions">
+          <button type="button" className="quick-access" onClick={() => navigate({ name: 'Quick' })}>＋ Quick Memory</button>
+          <button className="text-button text-button--quiet" type="button"
+            onClick={handleSignOut} disabled={isSigningOut}>
+            {isSigningOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
       </header>
 
-      <JourneyHome user={user} homeRequest={homeRequest} peopleRequest={peopleRequest} />
+      <JourneyHome user={user} request={request} onSection={setActive} />
     </div>
   );
 }

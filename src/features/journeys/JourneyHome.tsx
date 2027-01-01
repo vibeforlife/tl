@@ -3,6 +3,9 @@ import type { User } from 'firebase/auth';
 import type { Entry, Journey } from '../../types/domain';
 import { listJourneyEntries } from '../../services/firebase/entries';
 import { listMyJourneys } from '../../services/firebase/journeys';
+import { JournalDialog, type JournalTarget } from '../personal/PersonalJournal';
+import { Collection } from '../home/Collection';
+import { lastSection, rememberSection, type Destination } from '../home/library';
 import { TravelDashboard } from '../dashboard/TravelDashboard';
 import { CreateJourneyForm } from './CreateJourneyForm';
 import { JourneyDetail } from './JourneyDetail';
@@ -18,13 +21,17 @@ import {
 
 export function JourneyHome({
   user,
-  homeRequest = 0,
-  peopleRequest = 0,
+  request,
+  onSection,
 }: {
   user: User;
-  homeRequest?: number;
-  peopleRequest?: number;
+  request?: { name: Destination | 'Quick' };
+  onSection: (name: Destination) => void;
 }) {
+  const [section, setSection] = useState<Destination>(() => lastSection(user.uid));
+  const [target, open] = useState<JournalTarget | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [search, setSearch] = useState('');
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(null);
@@ -33,10 +40,10 @@ export function JourneyHome({
   const [initialEntryId, setInitialEntryId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateJourneyOpen, setIsCreateJourneyOpen] = useState(() => readCreateJourneyPanelExpanded(user.uid));
+  const scrollToCreation = useRef(false);
   const createJourneySectionRef = useRef<HTMLElement | null>(null);
   const editingEntryDirtyRef = useRef(false);
-  const selectedJourneyIdRef = useRef<string | null>(null);
-  selectedJourneyIdRef.current = selectedJourneyId;
+
   const [error, setError] = useState<string | null>(null);
   const [selectedEntryViewMode, setSelectedEntryViewMode] =
     useState<EntryViewMode>('cards');
@@ -93,7 +100,8 @@ export function JourneyHome({
   }, [isCreateJourneyOpen, user.uid]);
 
   useEffect(() => {
-    if (isCreateJourneyOpen) {
+    if (isCreateJourneyOpen && scrollToCreation.current) {
+      scrollToCreation.current = false;
       createJourneySectionRef.current?.scrollIntoView({
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
           ? 'auto'
@@ -103,42 +111,41 @@ export function JourneyHome({
     }
   }, [isCreateJourneyOpen]);
 
-  useEffect(() => {
-    if (peopleRequest === 0) return;
-    if (editingEntryDirtyRef.current) {
-      if (!window.confirm('You have unsaved changes to this memory. Discard them before opening People?')) return;
-    }
-    editingEntryDirtyRef.current = false;
-    setIsPeopleDirectoryOpen(true);
-  }, [peopleRequest]);
+  const active = isPeopleDirectoryOpen ? 'People' : selectedJourneyId ? 'Journeys' : section;
+  useEffect(() => { onSection(active); }, [active, onSection]);
 
+  const handled = useRef<typeof request>(undefined);
   useEffect(() => {
-    if (homeRequest === 0) {
+    if (!request || handled.current === request) return;
+    handled.current = request;
+    if (request.name === 'Quick') {
+      open({ quick: true });
       return;
     }
-
-    if (editingEntryDirtyRef.current) {
-      const shouldDiscard = window.confirm(
-        'You have unsaved changes to this memory. Discard them?',
-      );
-
-      if (!shouldDiscard) {
-        return;
-      }
-    }
-
+    if (editingEntryDirtyRef.current && !window.confirm('You have unsaved changes to this memory. Discard them?')) return;
     editingEntryDirtyRef.current = false;
-    setIsPeopleDirectoryOpen(false);
-    hasRestoredNavigationRef.current = true;
-    if (selectedJourneyIdRef.current) {
-      clearJourneyScrollPosition(user.uid, selectedJourneyIdRef.current);
+    setSelectedPersonKey(null);
+    // Returning via the header must reflect edits made in JourneyDetail too.
+    if (selectedJourneyId) void loadJourneys();
+    if (request.name === 'People') {
+      setIsPeopleDirectoryOpen(true);
+    } else {
+      setIsPeopleDirectoryOpen(false);
+      hasRestoredNavigationRef.current = true;
+      if (selectedJourneyId) clearJourneyScrollPosition(user.uid, selectedJourneyId);
+      saveJourneyNavigationState(user.uid, { page: 'home' });
+      setSelectedJourneyId(null);
+      setInitialEntryId(null);
+      if (request.name !== section) setSearch('');
+      rememberSection(user.uid, request.name);
+      setSection(request.name);
     }
-    saveJourneyNavigationState(user.uid, { page: 'home' });
-    setSelectedJourneyId(null);
-  }, [homeRequest, user.uid]);
+    window.scrollTo(0, 0);
+  }, [request, selectedJourneyId, user.uid, loadJourneys, section]);
 
   const openCreateJourney = () => {
     if (!isCreateJourneyOpen) {
+      scrollToCreation.current = true;
       setIsCreateJourneyOpen(true);
       return;
     }
@@ -161,112 +168,135 @@ export function JourneyHome({
     setSelectedJourneyId(entry.journeyId);
   };
 
-  if (isPeopleDirectoryOpen) return (
-    <PeopleDirectory
-      user={user}
-      entries={entries}
-      initialSelectedPersonKey={selectedPersonKey}
-      onBack={() => { setIsPeopleDirectoryOpen(false); setSelectedPersonKey(null); }}
-      onOpenMemory={openMemoryFromPeople}
-    />
-  );
-
-  if (selectedJourneyId) {
-    return (
-      <JourneyDetail
+  function content() {
+    if (isPeopleDirectoryOpen) return (
+      <PeopleDirectory
         user={user}
-        journeyId={selectedJourneyId}
-        initialEntryViewMode={selectedEntryViewMode}
-        initialEntryId={initialEntryId}
-        onEntryViewModeChange={(entryViewMode) => {
-          setSelectedEntryViewMode(entryViewMode);
-          saveJourneyNavigationState(user.uid, {
-            page: 'journey',
-            journeyId: selectedJourneyId,
-            entryViewMode,
-          });
-        }}
-        onEntryEditDirtyChange={(dirty) => {
-          editingEntryDirtyRef.current = dirty;
-        }}
-        onBack={() => {
-          clearJourneyScrollPosition(user.uid, selectedJourneyId);
-          saveJourneyNavigationState(user.uid, { page: 'home' });
-          setSelectedJourneyId(null);
-          setInitialEntryId(null);
-          void loadJourneys();
-        }}
+        entries={entries}
+        initialSelectedPersonKey={selectedPersonKey}
+        onBack={() => { setIsPeopleDirectoryOpen(false); setSelectedPersonKey(null); }}
+        onOpenMemory={openMemoryFromPeople}
       />
+    );
+
+    if (selectedJourneyId) {
+      return (
+        <JourneyDetail
+          user={user}
+          journeyId={selectedJourneyId}
+          initialEntryViewMode={selectedEntryViewMode}
+          initialEntryId={initialEntryId}
+          onEntryViewModeChange={(entryViewMode) => {
+            setSelectedEntryViewMode(entryViewMode);
+            saveJourneyNavigationState(user.uid, {
+              page: 'journey',
+              journeyId: selectedJourneyId,
+              entryViewMode,
+            });
+          }}
+          onEntryEditDirtyChange={(dirty) => {
+            editingEntryDirtyRef.current = dirty;
+          }}
+          onBack={() => {
+            clearJourneyScrollPosition(user.uid, selectedJourneyId);
+            saveJourneyNavigationState(user.uid, { page: 'home' });
+            setSelectedJourneyId(null);
+            setInitialEntryId(null);
+            void loadJourneys();
+          }}
+        />
+      );
+    }
+
+    if (section === 'Journals' || section === 'All Memories') {
+      return <main className="travel-dashboard">
+        <div className="td-dashboard-actions">
+          <button className="td-create-journey-trigger" onClick={() => open({ create: true })}>＋ Create a Journal</button>
+        </div>
+        <Collection key={section + refresh} uid={user.uid} kind={section === 'Journals' ? 'journals' : 'memories'}
+          term={search} onSearch={setSearch} entries={entries} journeys={journeys} openEntry={openMemoryFromPeople} open={open} />
+        {section === 'All Memories' && error && <p role="alert">{error}</p>}
+      </main>;
+    }
+
+    return (
+      <div className="journey-home journey-home--dashboard">
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <TravelDashboard
+          journeysOnly={section === 'Journeys'}
+          refresh={refresh}
+          open={open}
+          journeys={journeys}
+          entries={entries}
+          isLoading={isLoading}
+          currentUserId={user.uid}
+          onCreateJourney={openCreateJourney}
+          onEntriesUpdated={refreshEntries}
+          onOpenMemory={openMemoryFromPeople}
+          onSelectPerson={(personKey) => {
+            if (editingEntryDirtyRef.current && !window.confirm('You have unsaved changes to this memory. Discard them before opening People?')) return;
+            editingEntryDirtyRef.current = false;
+            setSelectedPersonKey(personKey);
+            setIsPeopleDirectoryOpen(true);
+          }}
+          onOpenJourney={(journeyId) => {
+            const savedNavigation = readJourneyNavigationState(user.uid);
+            const nextViewMode =
+              savedNavigation.page === 'journey' &&
+              savedNavigation.journeyId === journeyId
+                ? savedNavigation.entryViewMode
+                : 'cards';
+
+            setSelectedEntryViewMode(nextViewMode);
+            saveJourneyNavigationState(user.uid, {
+              page: 'journey',
+              journeyId,
+              entryViewMode: nextViewMode,
+            });
+            setSelectedJourneyId(journeyId);
+          }}
+        />
+
+        <section
+          ref={createJourneySectionRef}
+          className="journey-home__create journey-home__create--dashboard"
+          aria-labelledby="new-journey-title"
+        >
+          <div className="td-create-journey-heading">
+            <p className="td-kicker">A NEW CHAPTER</p>
+            <button
+              className="td-create-journey-close"
+              type="button"
+              aria-expanded={isCreateJourneyOpen}
+              onClick={() => setIsCreateJourneyOpen((current) => !current)}
+            >
+              {isCreateJourneyOpen ? 'Collapse' : 'Expand'} <span aria-hidden="true">{isCreateJourneyOpen ? '−' : '+'}</span>
+            </button>
+          </div>
+          {isCreateJourneyOpen && (
+            <CreateJourneyForm
+              user={user}
+              onCreated={async () => {
+                await loadJourneys();
+                setIsCreateJourneyOpen(false);
+              }}
+            />
+          )}
+        </section>
+      </div>
     );
   }
 
-  return (
-    <div className="journey-home journey-home--dashboard">
-      {error && (
-        <p className="auth-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <TravelDashboard
-        journeys={journeys}
-        entries={entries}
-        isLoading={isLoading}
-        currentUserId={user.uid}
-        onCreateJourney={openCreateJourney}
-        onEntriesUpdated={refreshEntries}
-        onOpenMemory={openMemoryFromPeople}
-        onSelectPerson={(personKey) => {
-          if (editingEntryDirtyRef.current && !window.confirm('You have unsaved changes to this memory. Discard them before opening People?')) return;
-          editingEntryDirtyRef.current = false;
-          setSelectedPersonKey(personKey);
-          setIsPeopleDirectoryOpen(true);
-        }}
-        onOpenJourney={(journeyId) => {
-          const savedNavigation = readJourneyNavigationState(user.uid);
-          const nextViewMode =
-            savedNavigation.page === 'journey' &&
-            savedNavigation.journeyId === journeyId
-              ? savedNavigation.entryViewMode
-              : 'cards';
-
-          setSelectedEntryViewMode(nextViewMode);
-          saveJourneyNavigationState(user.uid, {
-            page: 'journey',
-            journeyId,
-            entryViewMode: nextViewMode,
-          });
-          setSelectedJourneyId(journeyId);
-        }}
-      />
-
-      <section
-        ref={createJourneySectionRef}
-        className="journey-home__create journey-home__create--dashboard"
-        aria-labelledby="new-journey-title"
-      >
-        <div className="td-create-journey-heading">
-          <p className="td-kicker">A NEW CHAPTER</p>
-          <button
-            className="td-create-journey-close"
-            type="button"
-            aria-expanded={isCreateJourneyOpen}
-            onClick={() => setIsCreateJourneyOpen((current) => !current)}
-          >
-            {isCreateJourneyOpen ? 'Collapse' : 'Expand'} <span aria-hidden="true">{isCreateJourneyOpen ? '−' : '+'}</span>
-          </button>
-        </div>
-        {isCreateJourneyOpen && (
-          <CreateJourneyForm
-            user={user}
-            onCreated={async () => {
-              await loadJourneys();
-              setIsCreateJourneyOpen(false);
-            }}
-          />
-        )}
-      </section>
-    </div>
-  );
-
+  return <>
+    {content()}
+    {target && <JournalDialog uid={user.uid} target={target} close={() => {
+      open(null);
+      setRefresh(n => n + 1);
+    }} />}
+  </>;
 }

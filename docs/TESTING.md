@@ -1,3 +1,9 @@
+# M3 Navigation and Home
+
+Use the same isolated workflow as M2. The Home unit tests check UID-scoped section restoration, title-only search and canonical versus legacy identity. The SDK suite checks author ownership, active Journals, bounded previews and exclusion of note text. The authenticated browser suite covers Journal-only, mixed and travel-only Home, keyboard navigation, Journey creation and capture, search, reload and Back, sign-out, second-account privacy and travel counts. See journal-screens for desktop and mobile viewport captures.
+
+Existing Journey view and scroll restoration remain UID scoped. Only the section name persists in session storage for the new lists. People returns to the originating view. No new browser URL routes. No live Mapbox, physical-device or production acceptance.
+
 # M2 private capture
 
 B1 recovery checks use 25 stale routes ahead of a recoverable record. One pass processes at most 25 records, with a per-session cursor for the next retry. Tests verify blocked acknowledgement, partial timeline availability, retained intent, cursor wraparound and one link per target after restoring revisions. Browser tests hold recovery open, reject it and retry while Personal Journal remains accessible.

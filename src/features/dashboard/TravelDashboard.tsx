@@ -1,4 +1,5 @@
-import { PersonalActions } from '../personal/PersonalJournal';
+import { Collection } from '../home/Collection';
+import type { JournalTarget } from '../personal/PersonalJournal';
 import type { Entry, Journey } from '../../types/domain';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -19,6 +20,9 @@ import {
 import './dashboard.css';
 
 type TravelDashboardProps = {
+  journeysOnly: boolean;
+  refresh: number;
+  open: (target: JournalTarget) => void;
   journeys: Journey[];
   entries: Entry[];
   isLoading: boolean;
@@ -44,6 +48,7 @@ const formatDateRange = (journey: Journey) =>
   `${formatDate(journey.startDate)} — ${formatDate(journey.endDate)}`;
 
 export function TravelDashboard({
+  journeysOnly, refresh, open,
   journeys,
   entries,
   isLoading,
@@ -75,7 +80,7 @@ export function TravelDashboard({
   const [showAllCountries, setShowAllCountries] = useState(false);
   const [showAllJourneys, setShowAllJourneys] = useState(false);
   const visibleCountries = showAllCountries ? countryVisits : countryVisits.slice(0, 5);
-  const visibleJourneys = showAllJourneys ? recentJourneys : recentJourneys.slice(0, 5);
+  const visibleJourneys = journeysOnly || showAllJourneys ? recentJourneys : recentJourneys.slice(0, 5);
   const selectedCountry = countryVisits.find((country) => country.code === selectedCountryCode) ?? null;
   const unassignedEntries = useMemo(() => entries.filter((entry) => !isEntryCountryAssigned(entry)), [entries]);
   const [showUnassigned, setShowUnassigned] = useState(false);
@@ -116,79 +121,21 @@ export function TravelDashboard({
   }, [selectedDashboardPersonKey]);
 
   return (
-    <main className="travel-dashboard">
+    <main className={journeysOnly ? "travel-dashboard" : "travel-dashboard home-overview"}>
       <div className="td-dashboard-actions">
-        <PersonalActions key={currentUserId} uid={currentUserId} />
         <button className="td-create-journey-trigger" type="button" onClick={onCreateJourney}>
           <span aria-hidden="true">＋</span> Create a Journey
         </button>
+        {!journeysOnly && <button className="td-create-journey-trigger" type="button" onClick={() => open({ create: true })}>
+          <span aria-hidden="true">＋</span> Create a Journal
+        </button>}
       </div>
 
-
-      <section className="td-insights" aria-labelledby="td-insights-title">
-        <div className="td-insights__heading">
-          <p className="td-kicker">THE BIGGER PICTURE</p>
-          <h2 id="td-insights-title">Travel <em>insights.</em></h2>
-        </div>
-        <div className="td-insights__grid">
-          <article className="td-insight">
-            <span className="td-insight__label">Countries visited</span>
-            <strong>{isLoading ? '—' : countryVisits.length}</strong>
-            <small>Distinct countries represented by recorded Memories.</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Continents visited</span>
-            <strong>{isLoading || continentDataStatus !== 'ready' ? '—' : continentsExplored.length}</strong>
-            <small>{continentDataStatus === 'error' ? 'Local continent data could not be loaded.' : continentsExplored.length ? continentsExplored.join(' · ') : 'Based on recorded country assignments and Natural Earth classification.'}</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Estimated distance travelled</span>
-            <strong>{isLoading || !travelMileage.journeysWithDistance ? '—' : `${Math.round(travelMileage.totalMiles).toLocaleString()} mi · ${Math.round(travelMileage.totalMiles * 1.609344).toLocaleString()} km`}</strong>
-            <small>Straight-line great-circle estimate · {travelMileage.journeysWithDistance} Journeys with measurable legs.</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Most visited country</span>
-            <strong className="td-insight__value--text">{isLoading || !mostVisitedCountries.length ? '—' : mostVisitedCountries.map(c => c.name).join(', ')}</strong>
-            <small>{mostVisitedCountries.length ? `${mostVisitedCountries[0].journeyCount} distinct Journeys${mostVisitedCountries.length > 1 ? ' · tied leaders' : ''}` : 'Counted by distinct Journeys, not Memory volume.'}</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Longest Journey</span>
-            <strong>{isLoading || !longestJourney ? '—' : `${longestJourney.days} ${longestJourney.days === 1 ? 'day' : 'days'}`}</strong>
-            <small>{longestJourney ? longestJourney.journeys.map(j => j.name).join(', ') : 'Based on inclusive calendar dates in the Journey record.'}</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Number of Journeys</span>
-            <strong>{isLoading ? '—' : coreStats.journeyCount}</strong>
-            <small>Distinct Journey records available to you.</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Recorded places</span>
-            <strong>{isLoading ? '—' : recordedPlaces}</strong>
-            <small>Distinct places recorded in your Memories.</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Recorded people</span>
-            <strong>{isLoading ? '—' : namedPeople}</strong>
-            <small>Distinct people names linked to your Memories.</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Days covered by recorded Journeys</span>
-            <strong>{isLoading ? '—' : daysCovered}</strong>
-            <small>Inclusive calendar dates, with overlapping dates counted once.</small>
-          </article>
-          <article className="td-insight">
-            <span className="td-insight__label">Memories across your Journeys</span>
-            <strong>{isLoading ? '—' : memories.total}</strong>
-            <small>{memories.authoredByCurrentUser} created by you · {memories.authoredByOthers} by other Journey members.</small>
-          </article>
-        </div>
-        {!isLoading && <p className="td-insights__note">Mileage is an estimate, not actual flight or road distance. Historical Journeys use Toronto Pearson (YYZ) as the assumed start and return point; Journeys created now use their first and last recorded Memories. Missing coordinates and ambiguous same-day ordering are not guessed. Journey duration uses recorded calendar dates, not verified nights away.{travelMileage.journeysWithoutDistance > 0 ? ` ${travelMileage.journeysWithoutDistance} Journey(s) had no safely measurable route.` : ''} Continents use Natural Earth classification; transcontinental countries follow that dataset's single assigned continent.</p>}
-      </section>
 
       <section className="td-journeys" id="td-journeys" aria-labelledby="td-journeys-title">
         <div className="td-heading-row td-heading-row--journeys">
           <div>
-            <p className="td-kicker">THE COLLECTION</p>
+            <p className="td-kicker">{journeysOnly ? 'THE COLLECTION' : 'RECENT JOURNEYS'}</p>
             <h2 id="td-journeys-title">Journeys <em>worth remembering.</em></h2>
           </div>
           <span className="td-journey-count">{isLoading ? 'Loading…' : `${coreStats.journeyCount} ${coreStats.journeyCount === 1 ? 'journey' : 'journeys'}`}</span>
@@ -225,11 +172,15 @@ export function TravelDashboard({
                   <strong>{journey.name}</strong>
                   <small>{formatDateRange(journey)}</small>
                 </span>
-                <span className="td-journey-card__arrow" aria-hidden="true">↗</span>
+                <span className="td-journey-card__arrow" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <path d="M3 15 15 3M4 3h11v11" />
+                  </svg>
+                </span>
               </button>
             ))}
           </div>
-          {recentJourneys.length > 5 && (
+          {!journeysOnly && recentJourneys.length > 5 && (
             <button
               className="td-list-toggle td-list-toggle--journeys"
               type="button"
@@ -242,6 +193,10 @@ export function TravelDashboard({
           </>
         )}
       </section>
+
+      {!journeysOnly && <>
+      <Collection key={'books' + refresh} uid={currentUserId} kind="journals" recent open={open} />
+      <Collection key={'memories' + refresh} uid={currentUserId} kind="memories" recent open={open} />
 
       {!isLoading && (
         <section className="td-countries" id="td-countries" aria-labelledby="td-countries-title">
@@ -376,6 +331,66 @@ export function TravelDashboard({
         </section>
       )}
 
+      <section className="td-insights" aria-labelledby="td-insights-title">
+        <div className="td-insights__heading">
+          <p className="td-kicker">THE BIGGER PICTURE</p>
+          <h2 id="td-insights-title">Travel <em>insights.</em></h2>
+        </div>
+        <div className="td-insights__grid">
+          <article className="td-insight">
+            <span className="td-insight__label">Countries visited</span>
+            <strong>{isLoading ? '—' : countryVisits.length}</strong>
+            <small>Distinct countries represented by recorded Memories.</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Continents visited</span>
+            <strong>{isLoading || continentDataStatus !== 'ready' ? '—' : continentsExplored.length}</strong>
+            <small>{continentDataStatus === 'error' ? 'Local continent data could not be loaded.' : continentsExplored.length ? continentsExplored.join(' · ') : 'Based on recorded country assignments and Natural Earth classification.'}</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Estimated distance travelled</span>
+            <strong>{isLoading || !travelMileage.journeysWithDistance ? '—' : `${Math.round(travelMileage.totalMiles).toLocaleString()} mi · ${Math.round(travelMileage.totalMiles * 1.609344).toLocaleString()} km`}</strong>
+            <small>Straight-line great-circle estimate · {travelMileage.journeysWithDistance} Journeys with measurable legs.</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Most visited country</span>
+            <strong className="td-insight__value--text">{isLoading || !mostVisitedCountries.length ? '—' : mostVisitedCountries.map(c => c.name).join(', ')}</strong>
+            <small>{mostVisitedCountries.length ? `${mostVisitedCountries[0].journeyCount} distinct Journeys${mostVisitedCountries.length > 1 ? ' · tied leaders' : ''}` : 'Counted by distinct Journeys, not Memory volume.'}</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Longest Journey</span>
+            <strong>{isLoading || !longestJourney ? '—' : `${longestJourney.days} ${longestJourney.days === 1 ? 'day' : 'days'}`}</strong>
+            <small>{longestJourney ? longestJourney.journeys.map(j => j.name).join(', ') : 'Based on inclusive calendar dates in the Journey record.'}</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Number of Journeys</span>
+            <strong>{isLoading ? '—' : coreStats.journeyCount}</strong>
+            <small>Distinct Journey records available to you.</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Recorded places</span>
+            <strong>{isLoading ? '—' : recordedPlaces}</strong>
+            <small>Distinct places recorded in your Memories.</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Recorded people</span>
+            <strong>{isLoading ? '—' : namedPeople}</strong>
+            <small>Distinct people names linked to your Memories.</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Days covered by recorded Journeys</span>
+            <strong>{isLoading ? '—' : daysCovered}</strong>
+            <small>Inclusive calendar dates, with overlapping dates counted once.</small>
+          </article>
+          <article className="td-insight">
+            <span className="td-insight__label">Memories across your Journeys</span>
+            <strong>{isLoading ? '—' : memories.total}</strong>
+            <small>{memories.authoredByCurrentUser} created by you · {memories.authoredByOthers} by other Journey members.</small>
+          </article>
+        </div>
+        {!isLoading && <p className="td-insights__note">Mileage is an estimate, not actual flight or road distance. Historical Journeys use Toronto Pearson (YYZ) as the assumed start and return point; Journeys created now use their first and last recorded Memories. Missing coordinates and ambiguous same-day ordering are not guessed. Journey duration uses recorded calendar dates, not verified nights away.{travelMileage.journeysWithoutDistance > 0 ? ` ${travelMileage.journeysWithoutDistance} Journey(s) had no safely measurable route.` : ''} Continents use Natural Earth classification; transcontinental countries follow that dataset's single assigned continent.</p>}
+      </section>
+
       {photoMemories.length > 1 && (
         <section className="td-moments" aria-labelledby="td-moments-title">
           <div className="td-heading-row">
@@ -439,6 +454,7 @@ export function TravelDashboard({
         </div>
       ), document.body)}
 
+      </>}
       <footer className="td-footer">
         <span>TRAVEL LORE</span>
         <span>EVERY PLACE HAS A STORY</span>

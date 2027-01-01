@@ -1,6 +1,8 @@
-# M2.1 and M2.2 integrated · M2.3 in development
+# M2.3 integrated · M3 Navigation and Home in development
 
-[PR #7](https://github.com/vibeforlife/tl/pull/7) adds private custom Journals, multiple links, personal metadata, People and location to Quick Memory. The synthetic Storage token replay succeeded even with the client path closed. Memory and Journal cover uploads remain disabled. No release or migration.
+[PR #8](https://github.com/vibeforlife/tl/pull/8) adds the five destinations and persistent Quick Memory. Home previews use active Journal headers by last settings update and personal bodies by experience date. Travel-only visits do not initialize a Journal. Existing Journey loading supplies travel cards, counts and the travel side of All Memories. No cross-linking. Verify the new journals index before any separately approved rollout.
+
+[PR #7](https://github.com/vibeforlife/tl/pull/7) merged as `59a260af5086889ae29c6aaeb7e3d7bba82f3277` with an identical tree to accepted `f431ffa1772b4c53132c33171b6f96038c5bb902`. Both required checks passed and Pages remains manual-only. The synthetic Storage token replay succeeded even with the client path closed. Memory and Journal cover uploads remain disabled. No release or migration.
 
 The owner accepted `6148f5c322326e98352b1fb98ef34fdd38130c12` after independent review. [PR #4](https://github.com/vibeforlife/tl/pull/4) merged as `b062060507d898f590cb0194565a5e9cfff16cdd` with an identical tree. Both [required checks](https://github.com/vibeforlife/tl/actions/runs/51900407303) passed. Main requires an up-to-date PR and both checks. Pages uses manual dispatch on main with owner review. No release was initiated.
 

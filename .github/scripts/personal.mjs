@@ -201,6 +201,18 @@ export async function verifyPersonal(suite) {
     assert.equal((await store.page(second.id)).items.length,0)
     assert.equal((await r.get()).data().linkCount,0)
     assert.equal((await store.page(false)).items.at(-1).id,full.id)
+    stage = 'Home projections'
+    const recent = (await store.previews('memories',3)).items
+    assert.equal(recent.length,3)
+    assert.equal(recent.filter(item=>item.id===full.id).length,1)
+    assert.ok(recent.every(item=>!('story' in item || 'note' in item || 'privateTags' in item)))
+    const books = (await store.previews('journals',3)).items
+    assert.ok(books.some(item=>item.id===second.id))
+    assert.ok(!books.some(item=>item.id===book.id))
+    assert.equal((await personalJournal(bob,'bob').previews('memories',3)).items.length,0)
+    assert.equal((await personalJournal(bob,'bob').previews('journals',3)).items.length,0)
+    await assertFails(personalJournal(bob,'alice').previews('memories',3))
+    await assertFails(personalJournal(bob,'alice').previews('journals',3))
     stage = 'bounded maximum'
     const journals = [second.id]
     for (let i=0;i<3;i++) {

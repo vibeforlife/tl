@@ -101,7 +101,10 @@ try {
       await form.getByLabel('Story *',{exact:true}).fill('Boats in the harbour.')
       await form.getByRole('button',{name:'Save Memory'}).click()
       stage = width + ' journey search'
-      await label('Search memories').fill('Wharf')
+      const search = page.getByRole('searchbox',{name:/Search memories/})
+      await search.or(form.getByRole('alert')).first().waitFor()
+      assert.equal(await form.getByRole('alert').count(),0,'Journey capture rejected')
+      await search.fill('Wharf')
       await page.getByText('Wharf at dawn',{exact:true}).first().waitFor()
       await button('Export PDF').waitFor()
       await button('✦ Relive this Journey').waitFor()
@@ -301,6 +304,12 @@ try {
     await page.locator('.library-memory').filter({hasText:'Lighthouse'}).click()
     await dialog.getByText('Lighthouse',{exact:true}).waitFor()
     await button('Close').click()
+    stage = width + ' combined Journey entry and Back'
+    await page.locator('.library-memory').filter({hasText:'Wharf at dawn'}).click()
+    await page.locator('[data-entry-id]').filter({hasText:'Wharf at dawn'}).first().waitFor()
+    await button('← Back to journeys').click()
+    await label('Search All Memories').waitFor()
+    stage = width + ' People and Back'
     await go('People')
     await label('Search people').waitFor()
     await button('← Back').click()

@@ -86,7 +86,7 @@
 .home-overview .td-journey-grid .td-journey-card { grid-column: auto; min-height: 225px; }
 .home-overview .td-journey-card__content strong { font-size: 1.7rem; }
 .home-overview .td-journey-card__content { padding: 20px; }
-.home-overview .td-journey-card__arrow { font-family: system-ui, sans-serif; }
+.home-overview .td-journey-card__arrow { display: inline-flex; }
 @media (max-width: 680px) {
   .home-overview .td-journey-grid, .home-overview .library-grid {
     grid-template-columns: none;
@@ -99,6 +99,6 @@
   .home-overview .td-journey-grid .td-journey-card { min-height: 172px; }
   .home-overview .td-journey-grid button, .home-overview .library-grid button { scroll-snap-align: start; }
   .home-overview :is(.td-journey-grid, .library-grid):has(> button:only-child) { grid-auto-columns: 100%; }
-  .home-overview .td-heading-row--journeys { gap: 10px; margin-bottom: 12px; }
+  .home-overview .td-heading-row--journeys { align-items: flex-start; gap: 10px; margin-bottom: 12px; }
   .home-overview .td-journeys { padding: 22px 0 28px; }
 }

@@ -31,6 +31,7 @@ export function JourneyHome({
   const [section, setSection] = useState<Destination>(() => lastSection(user.uid));
   const [target, open] = useState<JournalTarget | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [search, setSearch] = useState('');
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(null);
@@ -124,6 +125,8 @@ export function JourneyHome({
     if (editingEntryDirtyRef.current && !window.confirm('You have unsaved changes to this memory. Discard them?')) return;
     editingEntryDirtyRef.current = false;
     setSelectedPersonKey(null);
+    // Returning via the header must reflect edits made in JourneyDetail too.
+    if (selectedJourneyId) void loadJourneys();
     if (request.name === 'People') {
       setIsPeopleDirectoryOpen(true);
     } else {
@@ -133,11 +136,12 @@ export function JourneyHome({
       saveJourneyNavigationState(user.uid, { page: 'home' });
       setSelectedJourneyId(null);
       setInitialEntryId(null);
+      if (request.name !== section) setSearch('');
       rememberSection(user.uid, request.name);
       setSection(request.name);
     }
     window.scrollTo(0, 0);
-  }, [request, selectedJourneyId, user.uid]);
+  }, [request, selectedJourneyId, user.uid, loadJourneys, section]);
 
   const openCreateJourney = () => {
     if (!isCreateJourneyOpen) {
@@ -210,7 +214,7 @@ export function JourneyHome({
           <button className="td-create-journey-trigger" onClick={() => open({ create: true })}>＋ Create a Journal</button>
         </div>
         <Collection key={section + refresh} uid={user.uid} kind={section === 'Journals' ? 'journals' : 'memories'}
-          entries={entries} journeys={journeys} openEntry={openMemoryFromPeople} open={open} />
+          term={search} onSearch={setSearch} entries={entries} journeys={journeys} openEntry={openMemoryFromPeople} open={open} />
         {section === 'All Memories' && error && <p role="alert">{error}</p>}
       </main>;
     }

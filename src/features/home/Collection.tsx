@@ -11,12 +11,14 @@ type Props = {
   kind: 'journals' | 'memories';
   open: (target: JournalTarget) => void;
   recent?: boolean;
+  term?: string;
+  onSearch?: (value: string) => void;
   journeys?: Journey[];
   entries?: Entry[];
   openEntry?: (entry: Entry) => void;
 };
 
-export function Collection({ uid, kind, recent, open, journeys = [], entries = [], openEntry }: Props) {
+export function Collection({ uid, kind, recent, open, term = '', onSearch, journeys = [], entries = [], openEntry }: Props) {
   const store = useMemo(() => personalJournal(db, uid), [uid]);
   const [items, setItems] = useState<Page['items']>([]);
   const [next, setNext] = useState<Page['cursor']>();
@@ -24,7 +26,6 @@ export function Collection({ uid, kind, recent, open, journeys = [], entries = [
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [term, setTerm] = useState('');
   const books = kind === 'journals';
 
   useEffect(() => {
@@ -55,7 +56,7 @@ export function Collection({ uid, kind, recent, open, journeys = [], entries = [
       {books && <button className="text-button" onClick={() => open({ book: 'personal' })}>Personal Journal</button>}
     </div>
     {!recent && <input type="search" aria-label={'Search ' + title} placeholder="Search loaded titles…"
-      value={term} onChange={e => setTerm(e.target.value)} />}
+      value={term} onChange={e => onSearch?.(e.target.value)} />}
     <div className="library-grid">
       {journals.map(book => <button className="library-book" key={book.id}
         style={{ borderLeftColor: book.colour }} aria-label={'Open Journal ' + book.title}

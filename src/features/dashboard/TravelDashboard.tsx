@@ -172,7 +172,11 @@ export function TravelDashboard({
                   <strong>{journey.name}</strong>
                   <small>{formatDateRange(journey)}</small>
                 </span>
-                <span className="td-journey-card__arrow" aria-hidden="true">↗</span>
+                <span className="td-journey-card__arrow" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <path d="M3 15 15 3M4 3h11v11" />
+                  </svg>
+                </span>
               </button>
             ))}
           </div>

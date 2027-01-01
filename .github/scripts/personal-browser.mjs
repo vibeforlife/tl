@@ -181,6 +181,7 @@ try {
     await otherButton('Edit').click()
     await other.getByRole('textbox',{name:'Private Note'}).fill('Other tab draft')
     await otherButton('Keep draft').click()
+    stage = width + ' confirm second tab draft'
     await otherButton('Resume').waitFor()
     await other.close()
     await button('Edit').click()
@@ -189,7 +190,10 @@ try {
     await button('Keep draft').click()
     await button('Journal').click()
     await button('Edit').click()
+    stage = width + ' confirm discard before listing drafts'
     await button('Discard draft').click()
+    await button('Discard draft').waitFor({state:'detached'})
+    await button('Edit').waitFor()
     await button('Drafts').click()
     await dialog.getByText('No drafts to resume.').waitFor()
     await button('Journal').click()

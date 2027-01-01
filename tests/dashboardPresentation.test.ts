@@ -97,10 +97,12 @@ describe('Home dashboard section hierarchy', () => {
     const component = readRepoFile('src/features/dashboard/TravelDashboard.tsx');
     const positions = [
       component.indexOf('<div className="td-dashboard-actions"'),
-      component.indexOf('<section className="td-insights"'),
       component.indexOf('<section className="td-journeys"'),
+      component.indexOf('kind="journals"'),
+      component.indexOf('kind="memories"'),
       component.indexOf('<section className="td-countries"'),
       component.indexOf('<section className="td-connections"'),
+      component.indexOf('<section className="td-insights"'),
       component.indexOf('<section className="td-moments"'),
     ];
     expect(positions.every(position => position >= 0)).toBe(true);

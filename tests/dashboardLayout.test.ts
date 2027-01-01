@@ -8,10 +8,12 @@ describe('Travel dashboard presentation', () => {
   it('renders dashboard sections in the agreed order', () => {
     const selectors = [
       'td-dashboard-actions',
-      'td-insights',
       'td-journeys',
+      'kind="journals"',
+      'kind="memories"',
       'td-countries',
       'td-connections',
+      'td-insights',
       'td-moments',
       'td-person-popup-backdrop',
       'td-footer',

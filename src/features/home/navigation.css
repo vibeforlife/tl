@@ -1,0 +1,80 @@
+.journey-shell .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  width: min(1440px, 100%);
+  gap: 18px;
+  background: #071520f5;
+  backdrop-filter: blur(15px);
+}
+.main-destinations { display: flex; align-items: stretch; gap: clamp(12px, 2vw, 32px); }
+.main-destinations button, .quick-access {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 .86rem/1.2 system-ui, sans-serif;
+  color: #b9c9cb;
+  cursor: pointer;
+}
+.main-destinations button { border-bottom: 2px solid transparent; }
+.main-destinations button[aria-current] { color: #70ded0; border-color: currentColor; }
+.main-destinations button:hover { color: white; }
+.quick-access { color: #10212d; background: #e7c37a; padding: 0 16px; border-radius: 6px; }
+.quick-access:hover { background: #ffdb97; }
+.journey-shell .topbar :focus-visible, .library :focus-visible { outline: 3px solid #67ebde; outline-offset: 3px; }
+.journey-shell :focus-visible, .journey-home__create { scroll-margin-top: 130px; }
+.library { margin: 0 0 clamp(36px, 5vw, 70px); }
+.library-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 20px; }
+.library .td-kicker { margin-bottom: 10px; }
+.library h2 { margin: 0; font: 400 clamp(1.85rem, 3vw, 3.3rem)/1.08 Georgia, serif; letter-spacing: -.035em; }
+.library h2 em { color: #e4bd70; }
+.library .text-button { min-height: 44px; }
+.library input { max-width: 32rem; width: 100%; min-height: 46px; padding: 12px 16px; margin-bottom: 18px; border-radius: 10px; background: #06141f; color: #f9f6ee; border: 1px solid #466167; }
+.library-grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.library-grid button {
+  color: #fff4df;
+  padding: 24px;
+  display: grid;
+  text-align: left;
+  align-content: center;
+  gap: 12px;
+  border: 1px solid #294654;
+  background: linear-gradient(125deg, #122936, #0b1c29);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.library-grid button:hover { border-color: #66d6ca; }
+.library-grid span { color: #91d4cb; font-size: .8rem; }
+.library-grid strong { font: 400 1.45rem/1.16 Georgia, serif; }
+.library-grid .library-book {
+  min-height: 138px;
+  border-left-width: 7px;
+  background: radial-gradient(ellipse at top right, #29606377, transparent 70%), #112936;
+  box-shadow: inset 5px 0 0 #08162180;
+}
+.library-book span { color: #e6c47d; }
+.library > p { color: #b6c5ca; line-height: 1.6; }
+@media (max-width: 1000px) {
+  .journey-shell .topbar { display: grid; grid-template-columns: 1fr auto; padding: 8px 0 0; gap: 4px; }
+  .topbar__actions { grid-area: 1 / 2; }
+  .main-destinations { grid-column: 1 / -1; justify-content: space-between; gap: 4px; }
+  .library-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  .journey-shell { padding-inline: 12px; }
+  .journey-shell .travel-dashboard { width: 100%; }
+  .main-destinations button { font-size: clamp(.7rem,3.1vw,.85rem); }
+  .quick-access { font-size: .8rem; padding: 0 10px; }
+  .journey-shell .topbar__actions { gap: 10px; }
+  .journey-shell .topbar__wordmark { font-size: .95rem; }
+  .journey-shell .travel-dashboard .td-dashboard-actions { display: flex; flex-wrap: nowrap; }
+  .journey-shell .travel-dashboard .td-create-journey-trigger { font-size: .8rem; }
+  .library-grid { grid-template-columns: 1fr; gap: 10px; }
+  .library-grid button, .library-grid .library-book { padding: 15px; min-height: 88px; gap: 8px; }
+  .library-heading { margin-bottom: 10px; }
+}
+@media (max-width: 374px) {
+  .journey-shell .topbar__wordmark { display: none; }
+}

@@ -154,7 +154,7 @@ function Editor({ uid, books, store, draft, finish, setExit }: {
   </form>;
 }
 
-function Timeline({ store, view, book, edit }: { book: string; store: Store; view: View; edit: (draft: Draft) => void }) {
+function Timeline({ store, view, book, edit, focusId }: { focusId?: string; book: string; store: Store; view: View; edit: (draft: Draft) => void }) {
   const [entries, setEntries] = useState<Array<{ memory: PersonalMemory }>>([]);
   const [existing, setExisting] = useState<Draft | null>(null);
   const [checking, setChecking] = useState(false);
@@ -203,6 +203,11 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
     setLoading(true);
     setError('');
     try {
+      if (focusId) {
+        const memory = await store.read(focusId);
+        if (!signal?.aborted) setEntries([{ memory }]);
+        return;
+      }
       const source = book === 'personal' ? true : book;
       if (!cursor.current && view !== 'drafts') {
         const recovery = store.repair().catch(() => true).then(pending => {
@@ -234,7 +239,7 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
   }, []);
 
   return <>
-    <p className="pj-sub">{view === 'drafts' ? 'Resume an unfinished Memory or edit.' :
+    <p className="pj-sub">{focusId ? 'Only you can see this Memory.' : view === 'drafts' ? 'Resume an unfinished Memory or edit.' :
       view === 'all' ? 'All your personal Memories, including those outside the Journal.' : 'Your private timeline · Newest first'}</p>
     {(pendingLinks || incomplete) && <p role="status">Some Journal links still need recovery.{' '}
       <button className="text-button" disabled={loading || checking} onClick={() => {
@@ -281,15 +286,18 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
   </>;
 }
 
-function JournalDialog({ uid, quick, close }: { uid: string; quick: boolean; close: () => void }) {
+export type JournalTarget = { quick: true } | { create: true } | { book: string } | { memory: string };
+
+export function JournalDialog({ uid, target, close }: { uid: string; target: JournalTarget; close: () => void }) {
+  const [focusId, setFocusId] = useState('memory' in target ? target.memory : undefined);
   const store = useMemo(() => personalJournal(db, uid), [uid]);
   const dialog = useRef<HTMLDialogElement>(null);
   const exit = useRef<() => void>(close);
-  const [draft, setDraft] = useState<Draft | null>(() => quick ? start() : null);
-  const [view, setView] = useState<View>('journal');
+  const [draft, setDraft] = useState<Draft | null>(() => 'quick' in target ? start() : null);
+  const [view, setView] = useState<View>(focusId ? 'all' : 'journal');
   const [books, setBooks] = useState<Journal[]>([]);
-  const [selected, setSelected] = useState('personal');
-  const [settings, setSettings] = useState<'new' | 'edit' | null>(null);
+  const [selected, setSelected] = useState('book' in target ? target.book : 'personal');
+  const [settings, setSettings] = useState<'new' | 'edit' | null>('create' in target ? 'new' : null);
   const book = books.find(b => b.id === selected);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
@@ -317,12 +325,12 @@ function JournalDialog({ uid, quick, close }: { uid: string; quick: boolean; clo
           setSettings(null);
         }} /> :
       draft ? <Editor uid={uid} books={books} store={store} draft={draft} setExit={fn => { exit.current = fn; }}
-        finish={next => { setSelected('personal'); setView(next); setDraft(null); }} /> :
+        finish={next => { setFocusId(undefined); setSelected('personal'); setView(next); setDraft(null); }} /> :
         <>
-          <h2 id="pj-title">{view === 'all' ? 'All Memories' : view === 'drafts' ? 'Drafts' : book?.name}</h2>
+          <h2 id="pj-title">{focusId ? 'Personal Memory' : view === 'all' ? 'All Memories' : view === 'drafts' ? 'Drafts' : book?.name}</h2>
           <nav aria-label="Personal memories">
             {(['journal', 'all', 'drafts'] as const).map(key =>
-              <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>
+              <button key={key} aria-pressed={view === key} onClick={() => { setFocusId(undefined); setView(key); }}>
                 {{ journal: 'Journal', all: 'All Memories', drafts: 'Drafts' }[key]}
               </button>)}
           </nav>
@@ -341,16 +349,7 @@ function JournalDialog({ uid, quick, close }: { uid: string; quick: boolean; clo
             }
             setDraft(fresh);
           }}>＋ Quick Memory</button>
-          <Timeline book={selected} key={view + selected} store={store} view={view} edit={setDraft} />
+          <Timeline focusId={focusId} book={selected} key={view + selected + focusId} store={store} view={view} edit={setDraft} />
         </>}
   </dialog>, document.body);
-}
-
-export function PersonalActions({ uid }: { uid: string }) {
-  const [mode, setMode] = useState<'quick' | 'journal' | null>(null);
-  return <>
-    <button className="td-create-journey-trigger" onClick={() => setMode('quick')}>＋ Quick Memory</button>
-    <button className="text-button pj-open" onClick={() => setMode('journal')}>Personal Journal</button>
-    {mode && <JournalDialog uid={uid} quick={mode === 'quick'} close={() => setMode(null)} />}
-  </>;
 }

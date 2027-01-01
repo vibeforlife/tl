@@ -161,6 +161,85 @@ service cloud.firestore {
         && body.revision == rev
         && !exists(personalOperation(uid, body.lastOperationId));
     }
+    function validPerson(p, uid) {
+      return p.keys().hasOnly(['ownerId','personId','displayName']) && p.ownerId == uid
+        && p.personId.matches('[^/]{1,128}') && p.displayName is string
+        && (resource != null && p in resource.data.get('peopleRefs',[])
+          || get(/databases/$(database)/documents/users/$(uid)/people/$(p.personId)).data.name == p.displayName);
+    }
+    function validPlace(loc) {
+      return loc == null || (loc.keys().hasOnly(['latitude','longitude','name','mapboxPlaceId','countryCode','countryName','countrySource'])
+        && loc.name is string && loc.mapboxPlaceId is string && loc.mapboxPlaceId.size() > 0
+        && loc.latitude is number && loc.latitude >= -90 && loc.latitude <= 90
+        && loc.longitude is number && loc.longitude >= -180 && loc.longitude <= 180
+        && (!loc.keys().hasAny(['countryCode','countryName','countrySource']) ||
+          (loc.countrySource == 'mapbox-search-box' && loc.countryCode.matches('[A-Z]{2}')
+            && loc.countryName is string && loc.countryName.size() > 0)));
+    }
+    function validContext(d) {
+      let refs = d.peopleRefs;
+      let c = d.manualCountry;
+      return refs is list && refs.size() <= 3
+        && (refs.size() < 1 || validPerson(refs[0],d.authorId))
+        && (refs.size() < 2 || validPerson(refs[1],d.authorId))
+        && (refs.size() < 3 || validPerson(refs[2],d.authorId))
+        && validPlace(d.location)
+        && (c == null || (c.keys().hasOnly(['countryCode','countryName','assignedAt','assignedBy','source'])
+          && c.source == 'manual' && c.assignedBy == d.authorId && c.countryCode.matches('[A-Z]{2}')
+          && c.countryName is string && c.countryName.size() > 0
+          && (c.assignedAt == request.time || (resource != null && c == resource.data.manualCountry))));
+    }
+    function validDetails(d) {
+      let ids = d.selectedJournalIds;
+      return d.keys().hasOnly(['revision','pending','selectedJournalIds','mood','privateTags','favourite','milestone'])
+        && d.mood in [null,1,2,3,4,5] && d.favourite is bool && d.milestone is bool
+        && d.privateTags is string && d.privateTags.size() <= 500 && d.pending is bool
+        && ids is list && ids.size() <= 4 && ids.toSet().size() == ids.size()
+        && (ids.size() < 1 || personalId(ids[0])) && (ids.size() < 2 || personalId(ids[1]))
+        && (ids.size() < 3 || personalId(ids[2])) && (ids.size() < 4 || personalId(ids[3]));
+    }
+    match /users/{uid}/memoryDetails/{mid} {
+      allow get: if self(uid);
+      allow list: if self(uid) && request.query.limit <= 25;
+      allow create, update: if self(uid) && validDetails(request.resource.data)
+        && accompanies(uid,mid,request.resource.data.revision);
+      allow update: if self(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pending'])
+        && request.resource.data.pending == false
+        && resource.data.selectedJournalIds.toSet() == getAfter(personalRoute(mid)).data.customIds.toSet();
+    }
+    function changeMembership(mid, before, after) {
+      let uid = before.authorId;
+      let k = after.lastLinkJournalId;
+      let link = /databases/$(database)/documents/users/$(uid)/journals/$(k)/links/$(mid);
+      let add = k in after.customIds;
+      return self(uid) && before.source == 'personal' && before.state == 'active' && before.epoch == 1
+        && personalId(k) && after.diff(before).affectedKeys().hasOnly(['customIds','linkCount','linkRevision','lastLinkJournalId','updatedAt'])
+        && after.linkRevision == before.linkRevision + 1 && after.updatedAt == request.time
+        && after.linkCount == before.linkCount + (add ? 1 : -1)
+        && (add ? (!exists(link) && existsAfter(link) && !(k in before.customIds)
+          && after.customIds == before.customIds.concat([k]))
+          : (exists(link) && !existsAfter(link) && k in before.customIds
+          && after.customIds == before.customIds.removeAll([k])));
+    }
+    function customLink(uid, k, mid, creating, removing) {
+      let route = getAfter(personalRoute(mid)).data;
+      let details = getAfter(/databases/$(database)/documents/users/$(uid)/memoryDetails/$(mid)).data;
+      return self(uid) && personalId(k) && route.authorId == uid && route.source == 'personal'
+        && route.state == 'active' && details.pending && details.revision == route.revision
+        && ((k in details.selectedJournalIds) == !removing) && ((k in route.customIds) == !removing)
+        && (!creating || getAfter(/databases/$(database)/documents/users/$(uid)/journals/$(k)).data.state == 'active')
+        && (!(creating || removing) || (route.lastLinkJournalId == k
+          && route.linkRevision == get(personalRoute(mid)).data.linkRevision + 1));
+    }
+    match /users/{uid}/journals/{k}/links/{mid} {
+      allow get: if self(uid);
+      allow list: if self(uid) && request.query.limit <= 25;
+      allow create, update: if k != 'personal' && customLink(uid,k,mid,resource == null,false)
+        && request.resource.data == {'memoryId':mid,'date':getAfter(personalBody(mid)).data.date,
+          'memoryRevision':getAfter(personalBody(mid)).data.revision,
+          'linkedAt':resource == null ? request.time : resource.data.linkedAt};
+      allow delete: if k != 'personal' && customLink(uid,k,mid,false,true);
+    }
     function completeCommit(uid, mid, d) {
       let route = getAfter(personalRoute(mid)).data;
       let receipt = personalOperation(uid, d.lastOperationId);
@@ -169,10 +248,11 @@ service cloud.firestore {
       return route.authorId == uid && route.source == 'personal' && route.epoch == 1
         && route.state == 'active' && route.lastOperationId == d.lastOperationId
         && route.revision == d.revision && note.revision == d.revision
+        && getAfter(/databases/$(database)/documents/users/$(uid)/memoryDetails/$(mid)).data.revision == d.revision
         && (d.title.size() > 0 || d.story.size() > 0 || note.text.size() > 0)
         && !exists(receipt) && getAfter(receipt).data.memoryId == mid
         && getAfter(receipt).data.resultingRevision == d.revision
-        && (route.linkCount == 1
+        && (route.linkCount == route.customIds.size() + 1
           ? getAfter(link).data.memoryRevision == d.revision
           : !existsAfter(link));
     }
@@ -180,20 +260,23 @@ service cloud.firestore {
       allow get: if ownsPersonal(resource.data);
       allow list: if ownsPersonal(resource.data) && request.query.limit <= 25;
       allow create, update: if personalId(mid) && ownsPersonal(request.resource.data)
-        && request.resource.data.keys().hasOnly(['authorId','state','schemaVersion','journeyId','title','story','date','revision','lastOperationId','createdAt','updatedAt'])
-        && validText(request.resource.data) && validStep(request.resource.data)
+        && request.resource.data.keys().hasOnly(['location','manualCountry','peopleRefs','authorId','state','schemaVersion','journeyId','title','story','date','revision','lastOperationId','createdAt','updatedAt'])
+        && validContext(request.resource.data) && validText(request.resource.data) && validStep(request.resource.data)
         && personalId(request.resource.data.lastOperationId)
         && (resource == null ? request.resource.data.createdAt == request.time
           : ownsPersonal(resource.data) && resource.data.createdAt == request.resource.data.createdAt)
         && completeCommit(request.auth.uid, mid, request.resource.data);
     }
     match /memoryRoutes/{mid} {
+      allow update: if request.resource.data.keys().hasAny(['lastLinkJournalId'])
+        && changeMembership(mid,resource.data,request.resource.data);
       allow get: if self(resource.data.authorId) && resource.data.source == 'personal';
-      allow create, update: if request.resource.data.keys().hasOnly(['authorId','state','source','epoch','revision','linkCount','linkRevision','lastOperationId','updatedAt'])
+      allow create, update: if request.resource.data.keys().hasOnly(['customIds','authorId','state','source','epoch','revision','linkCount','linkRevision','lastOperationId','updatedAt'])
         && request.resource.data.source == 'personal' && request.resource.data.state == 'active'
         && request.resource.data.epoch == 1 && validStep(request.resource.data)
-        && request.resource.data.linkCount in [0, 1]
-        && request.resource.data.linkRevision == request.resource.data.revision
+        && request.resource.data.customIds == (resource == null ? [] : resource.data.get('customIds',[]))
+        && request.resource.data.linkCount - request.resource.data.customIds.size() in [0,1]
+        && request.resource.data.linkRevision == (resource == null ? 1 : resource.data.linkRevision + 1)
         && (resource == null || (self(resource.data.authorId)
           && request.resource.data.authorId == resource.data.authorId && resource.data.source == 'personal'
           && resource.data.state == 'active' && resource.data.epoch == 1))
@@ -213,9 +296,9 @@ service cloud.firestore {
         && d.keys().hasOnly(['ownerId','name','description','colour','icon','state','revision','createdAt','updatedAt'])
         && d.ownerId == uid && validStep(d)
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
-        && d.get('description','') is string && d.get('description','').size() <= 500
-        && d.get('icon','') is string && d.get('icon','').size() <= 12
-        && d.get('colour','#40c7bd').matches('#[A-Fa-f0-9]{6}')
+        && d.description is string && d.description.size() <= 500
+        && d.icon is string && d.icon.size() <= 12
+        && d.colour.matches('#[A-Fa-f0-9]{6}')
         && (d.state == 'active' || (key != 'personal' && d.state == 'archived'))
         && (resource == null ? d.createdAt == request.time : d.createdAt == resource.data.createdAt);
     }
@@ -235,8 +318,8 @@ service cloud.firestore {
           && request.resource.data.linkedAt == (resource == null ? request.time : resource.data.linkedAt)
           && accompanies(uid, mid, request.resource.data.memoryRevision)
           && getAfter(personalBody(mid)).data.date == request.resource.data.date
-          && getAfter(personalRoute(mid)).data.linkCount == 1;
-        allow delete: if self(uid) && getAfter(personalRoute(mid)).data.linkCount == 0
+          && getAfter(personalRoute(mid)).data.linkCount == getAfter(personalRoute(mid)).data.customIds.size() + 1;
+        allow delete: if self(uid) && getAfter(personalRoute(mid)).data.linkCount == getAfter(personalRoute(mid)).data.customIds.size()
           && accompanies(uid, mid, resource.data.memoryRevision + 1);
       }
     }
@@ -255,7 +338,7 @@ service cloud.firestore {
       allow get, delete: if self(uid);
       allow list: if self(uid) && request.query.limit <= 25;
       allow create, update: if self(uid) && personalId(mid) && validStep(request.resource.data)
-        && request.resource.data.keys().hasOnly(['title','story','date','draftNote','linked','operationId','baseRevision','revision','updatedAt'])
+        && request.resource.data.keys().hasOnly(['extra','title','story','date','draftNote','linked','operationId','baseRevision','revision','updatedAt'])
         && validText(request.resource.data)
         && request.resource.data.draftNote is string && request.resource.data.draftNote.size() <= 20000
         && request.resource.data.linked is bool && personalId(request.resource.data.operationId)

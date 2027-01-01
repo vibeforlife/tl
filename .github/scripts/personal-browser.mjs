@@ -47,7 +47,7 @@ try {
         ? route.continue() : route.abort()
     })
     const button = name => page.getByRole('button',{name,exact:true})
-    const label = name => page.getByLabel(name,{exact:true})
+    const label = name => ['Private Note','Story'].includes(name) ? page.getByRole('textbox',{name,exact:true}) : page.getByLabel(name,{exact:true})
     const dialog = page.getByRole('dialog')
     async function signup() {
       await button('Create one').click()

@@ -9,6 +9,13 @@
       {"fieldPath":"schemaVersion","order":"ASCENDING"},
       {"fieldPath":"date","order":"DESCENDING"}
     ]
+  }, {
+    "collectionGroup": "journals",
+    "queryScope": "COLLECTION",
+    "fields": [
+      {"fieldPath":"state","order":"ASCENDING"},
+      {"fieldPath":"updatedAt","order":"DESCENDING"}
+    ]
   }],
   "fieldOverrides": []
 }

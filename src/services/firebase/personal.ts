@@ -221,10 +221,27 @@ export function personalJournal(db: Firestore, uid: string) {
     return runTransaction(db, tx => readMemory(tx, id));
   }
 
+  const ownMemories = () => query(collection(db, 'memories'),
+    where('authorId', '==', uid), where('state', '==', 'active'),
+    where('journeyId', '==', null), where('schemaVersion', '==', 1));
+
+  // Home reads only personal bodies and Journal headers. No initialization,
+  // note lookup or membership fan-out for travel-only accounts.
+  async function previews(kind: 'journals' | 'memories', count: 3 | 25, cursor?: QueryDocumentSnapshot) {
+    const books = kind === 'journals';
+    const source = books ? query(collection(user, 'journals'), where('state', '==', 'active')) : ownMemories();
+    const result = await getDocsFromServer(query(source, orderBy(books ? 'updatedAt' : 'date', 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []), limit(count)));
+    const items = result.docs.map(item => ({
+      id: item.id, title: String(item.get(books ? 'name' : 'title') || ''),
+      date: books ? '' : String(item.get('date')), icon: books ? String(item.get('icon') || '') : '',
+      colour: books ? String(item.get('colour') || '#69c9bd') : '',
+    }));
+    return { items, cursor: result.size === count ? result.docs[count - 1] : undefined };
+  }
+
   async function page(linked: boolean | string, cursor?: QueryDocumentSnapshot) {
-    const source = typeof linked === 'string' ? collection(user, 'journals', linked, 'links') : linked ? links : query(collection(db, 'memories'),
-      where('authorId', '==', uid), where('state', '==', 'active'),
-      where('journeyId', '==', null), where('schemaVersion', '==', 1));
+    const source = typeof linked === 'string' ? collection(user, 'journals', linked, 'links') : linked ? links : ownMemories();
     const result = await getDocsFromServer(query(source, orderBy('date', 'desc'),
       ...(cursor ? [startAfter(cursor)] : []), limit(25)));
     const rows = await Promise.all(result.docs.map(async snapshot => {
@@ -362,5 +379,5 @@ export function personalJournal(db: Firestore, uid: string) {
     return revision;
   }
 
-  return { initialize, repair, journals, putJournal, read, page, save, openEditor, draftPage, writeDraft };
+  return { initialize, previews, repair, journals, putJournal, read, page, save, openEditor, draftPage, writeDraft };
 }

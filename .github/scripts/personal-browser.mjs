@@ -25,6 +25,7 @@ const server = await createServer({
       if (id === root + '/src/services/firebase/personal.ts') {
         return code.replace('const ref = doc(drafts, input.id);',
           "await globalThis.beforeDraft?.(); const ref = doc(drafts, input.id);")
+          .replace('async function repairPage() {', 'async function repairPage() { await globalThis.beforeRepair?.();')
           .replace('const { id, revision: base,', "await globalThis.beforeSave?.(); const { id, revision: base,")
       }
       if (id !== root + '/src/services/firebase/config.ts') return
@@ -162,8 +163,21 @@ try {
     await button('Journal').click()
     await dialog.getByText('Your next Memory starts here.').waitFor()
     await button('Close').click()
+    stage = width + ' open Personal while recovery is blocked'
+    await page.evaluate(() => {
+      globalThis.beforeRepair = () => new Promise((_,reject) => {
+        globalThis.rejectRepair = () => {
+          delete globalThis.beforeRepair
+          reject(new Error('Interrupted repair'))
+        }
+      })
+    })
     await button('Personal Journal').click()
+    await page.waitForFunction(() => !!globalThis.rejectRepair)
     await dialog.getByText('Your next Memory starts here.').waitFor()
+    await page.evaluate(() => globalThis.rejectRepair())
+    await button('Retry links').click()
+    await button('Retry links').waitFor({state:'detached'})
     await button('All Memories').click()
     await dialog.locator('time[datetime="2026-01-02"]').waitFor()
     stage = width + ' custom Journal'

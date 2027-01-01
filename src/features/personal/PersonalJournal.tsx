@@ -195,6 +195,8 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
   }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [pendingLinks, setPendingLinks] = useState(false);
+  const [incomplete, setIncomplete] = useState(false);
   const cursor = useRef<Awaited<ReturnType<Store['page']>>['cursor']>(undefined);
 
   async function load(signal?: AbortSignal) {
@@ -202,9 +204,17 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
     setError('');
     try {
       const source = book === 'personal' ? true : book;
+      if (!cursor.current && view !== 'drafts') {
+        const recovery = store.repair().catch(() => true).then(pending => {
+          if (!signal?.aborted) setPendingLinks(pending);
+        });
+        // Personal membership is atomic. Only custom timelines need the index first.
+        if (view === 'journal' && book !== 'personal') await recovery;
+      }
       const result = view === 'drafts' ? await store.draftPage(cursor.current)
         : await store.page(view === 'journal' ? source : false, cursor.current);
       if (signal?.aborted) return;
+      if ('incomplete' in result && result.incomplete) setIncomplete(true);
       cursor.current = result.cursor;
       const more = 'drafts' in result ? result.drafts : result.items.map(memory => ({ memory }));
       setEntries(old => [...new Map([...old, ...more].map(item => [item.memory.id, item])).values()]);
@@ -226,6 +236,14 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
   return <>
     <p className="pj-sub">{view === 'drafts' ? 'Resume an unfinished Memory or edit.' :
       view === 'all' ? 'All your personal Memories, including those outside the Journal.' : 'Your private timeline · Newest first'}</p>
+    {(pendingLinks || incomplete) && <p role="status">Some Journal links still need recovery.{' '}
+      <button className="text-button" disabled={loading || checking} onClick={() => {
+        cursor.current = undefined;
+        setIncomplete(false);
+        setEntries([]);
+        void load();
+      }}>Retry links</button>
+    </p>}
     {editError && <p role="alert">{editError}</p>}
     {existing && <section>
       <p>A draft already exists for this Memory. Discarding it leaves the saved Memory and Private Note unchanged.</p>
@@ -258,7 +276,7 @@ function Timeline({ store, view, book, edit }: { book: string; store: Store; vie
     </div>
     {loading ? <p role="status">Opening…</p> : error ?
       <p role="alert">{error} <button className="text-button" onClick={() => void load()}>Retry</button></p> :
-      !entries.length ? <p className="pj-empty">{view === 'drafts' ? 'No drafts to resume.' : 'Your next Memory starts here.'}</p> :
+      !entries.length && !cursor.current && !incomplete ? <p className="pj-empty">{view === 'drafts' ? 'No drafts to resume.' : 'Your next Memory starts here.'}</p> :
       cursor.current && <button className="text-button" onClick={() => void load()}>Show more</button>}
   </>;
 }

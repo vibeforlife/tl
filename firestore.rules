@@ -198,7 +198,9 @@ service cloud.firestore {
     }
     function refreshed(uid, mid, d) {
       let ids = d.selectedJournalIds;
-      return ids.toSet() == getAfter(personalRoute(mid)).data.customIds.toSet()
+      return getAfter(personalRoute(mid)).data.revision == d.revision
+        && getAfter(personalBody(mid)).data.revision == d.revision
+        && ids.toSet() == getAfter(personalRoute(mid)).data.customIds.toSet()
         && (ids.size() < 1 || indexed(uid,mid,ids[0],d.revision))
         && (ids.size() < 2 || indexed(uid,mid,ids[1],d.revision))
         && (ids.size() < 3 || indexed(uid,mid,ids[2],d.revision))

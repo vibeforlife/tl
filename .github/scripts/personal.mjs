@@ -160,18 +160,34 @@ export async function verifyPersonal(suite) {
     const r = db.doc('memoryRoutes/'+full.id)
     assert.equal((await r.get()).data().linkCount,3)
     await assertFails(r.update({customIds:[],linkCount:1}))
+    stage = 'stale route with otherwise complete links'
+    const detailsRef = db.doc('users/alice/memoryDetails/'+full.id)
+    const before = (await db.doc('memories/'+full.id).get()).data()
+    await suite.withSecurityRulesDisabled(async admin => {
+      await admin.firestore().doc(r.path).update({revision:2})
+      await admin.firestore().doc(detailsRef.path).update({pending:true})
+    })
+    await assertFails(detailsRef.update({pending:false}))
+    assert.equal(await secondSession.repair(),true)
+    const partial = await secondSession.page(true)
+    assert.ok(partial.incomplete)
+    assert.equal(partial.items.length,1)
+    assert.ok((await detailsRef.get()).data().pending)
+    assert.deepEqual((await detailsRef.get()).data().selectedJournalIds,extra.journals)
+    assert.deepEqual((await db.doc('memories/'+full.id).get()).data(),before)
     stage = 'interrupted link repair'
     // Restore the checkpoint immediately after the body commit and first link.
     await suite.withSecurityRulesDisabled(async admin => {
       const batch = admin.firestore().batch()
       batch.delete(admin.firestore().doc(customLink))
-      batch.update(admin.firestore().doc('memoryRoutes/'+full.id),{customIds:[second.id],linkCount:2})
+      batch.update(admin.firestore().doc('memoryRoutes/'+full.id),{revision:1,customIds:[second.id],linkCount:2})
       batch.update(admin.firestore().doc('users/alice/memoryDetails/'+full.id),{pending:true})
       await batch.commit()
     })
     await assertFails(db.doc('users/alice/memoryDetails/'+full.id).update({pending:false}))
-    await secondSession.initialize()
-    await secondSession.initialize()
+    assert.equal(await secondSession.repair(),false)
+    assert.equal(await secondSession.repair(),false)
+    assert.equal((await detailsRef.get()).data().pending,false)
     assert.equal((await r.get()).data().linkCount,3)
     assert.equal((await store.page(book.id)).items.length,1)
     stage = 'archive and reindex'
@@ -200,6 +216,48 @@ export async function verifyPersonal(suite) {
     const max = {...full,id:randomUUID(),extra:{...extra,journals,peopleRefs,tags:'1,2,3,4,5,6,7,8'}}
     await store.save(max,randomUUID())
     assert.equal((await store.read(max.id)).extra.journals.length,4)
+    stage = 'full unresolved page followed by a recoverable record'
+    const ids = Array.from({length:26},(_,i)=>i.toString(16).padStart(8,'0')+'-0000-4000-8000-000000000000')
+    const last = ids[25]
+    const checkpoint = async (keys, stale) => suite.withSecurityRulesDisabled(async admin => {
+      const fixture = admin.firestore()
+      const batch = fixture.batch()
+      for (const key of keys) {
+        const route = fixture.doc('memoryRoutes/'+key)
+        if (!stale) {
+          batch.update(route,{revision:1})
+          continue
+        }
+        batch.set(fixture.doc('memories/'+key),before)
+        batch.set(route,{source:'personal',authorId:'alice',state:'active',epoch:1,
+          revision:key===last ? 1 : 2,customIds:[],linkCount:0,linkRevision:1})
+        batch.set(fixture.doc('users/alice/memoryDetails/'+key),{revision:1,pending:true,selectedJournalIds:[second.id]})
+      }
+      await batch.commit()
+    })
+    await checkpoint(ids,true)
+    await secondSession.initialize()
+    const pass = secondSession.repair()
+    assert.equal(secondSession.repair(),pass)
+    assert.equal(await pass,true)
+    const pending = db.collection('users/alice/memoryDetails').where('pending','==',true).limit(25)
+    assert.deepEqual((await pending.get()).docs.map(doc=>doc.id),ids.slice(0,25))
+    assert.equal((await db.doc('memoryRoutes/'+last).get()).data().linkCount,0)
+    assert.ok((await secondSession.page(true)).items.length)
+    assert.equal(await secondSession.repair(),true)
+    assert.equal((await db.doc('memoryRoutes/'+last).get()).data().linkCount,1)
+    assert.equal(await secondSession.repair(),true)
+    await checkpoint(ids.slice(0,25),false)
+    assert.equal(await secondSession.repair(),false)
+    assert.equal(await secondSession.repair(),false)
+    assert.equal((await pending.get()).size,0)
+    for (const key of ids) {
+      const published = (await db.doc('memoryRoutes/'+key).get()).data()
+      assert.equal(published.linkCount,1)
+      assert.equal(published.linkRevision,2)
+      assert.deepEqual(published.customIds,[second.id])
+      assert.equal((await db.doc('users/alice/journals/'+second.id+'/links/'+key).get()).data().memoryRevision,1)
+    }
     stdout.write('Passed private Memory contract\n')
   } catch (error) {
     stdout.write('::error::Personal tests failed at ' + stage + ' ' + error.message.slice(0,1600).replaceAll('\n',' ') + '\n')

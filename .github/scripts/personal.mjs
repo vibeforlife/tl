@@ -22,6 +22,15 @@ export async function verifyPersonal(suite) {
     await Promise.all([store.initialize(), store.initialize()])
     await assertFails(bob.doc(journal).get())
     await assertFails(db.doc(journal).delete())
+    stage = 'private journals'
+    const book = {id:randomUUID(),name:'Days',description:'A year',icon:'D',colour:'#006655',state:'active',revision:0}
+    await store.putJournal(book)
+    await store.putJournal({...book,revision:1,name:'New days'})
+    assert.equal((await store.journals()).find(j=>j.id===book.id).name,'New days')
+    await assertFails(bob.doc('users/alice/journals/'+book.id).get())
+    await assertFails(bob.doc('users/alice/journals/'+book.id).update({name:'Mine'}))
+    await assertFails(store.putJournal({...book,id:'personal',revision:1,state:'archived'}))
+    await assertFails(db.doc('users/alice/journals/'+book.id).delete())
     stage = 'atomic create and replay'
     const input = { id, date: '2026-01-02', title: 'Snow', story: '', note: 'Synthetic', revision: 0, linked: true }
     assert.equal(await store.save(input, op), 1)

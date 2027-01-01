@@ -99,6 +99,24 @@ try {
   stdout.write('::warning::Baseline permits malformed People refs and invalid-role reads.\n')
   stdout.write('Passed entry, People, role, invitation and Relive checks\n')
 
+  // Probe token replay against a closed path. Never print or persist the token.
+  const privatePath = 'users/owner/memories/fixture/photos/v1'
+  await assertFails(upload(owner,privatePath))
+  await suite.withSecurityRulesDisabled(async admin => {
+    await upload(admin,privatePath)
+    const ref = admin.storage().ref(privatePath)
+    for (const actor of [outsider,anonymous]) {
+      await assertFails(actor.storage().ref(privatePath).getMetadata())
+      await assertFails(upload(actor,privatePath))
+    }
+    const url = new URL(await ref.getDownloadURL())
+    assert.equal(url.origin,'http://127.0.0.1:9199')
+    const replay = await fetch(url,{redirect:'error'})
+    assert.equal(replay.status,200)
+    assert.deepEqual([...new Uint8Array(await replay.arrayBuffer())],[1,2,3])
+    stdout.write('::warning::Private fixture token replay succeeded despite closed SDK path. Photos disabled.\n')
+    await ref.delete()
+  })
   await upload(editor, photo)
   await file(viewer)
   await assertFails(upload(editor, photo, 'text/plain'))

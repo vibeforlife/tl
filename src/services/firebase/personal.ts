@@ -4,6 +4,16 @@ import {
   type Firestore, type Transaction, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 
+export interface Journal {
+  id: string;
+  name: string;
+  description: string;
+  colour: string;
+  icon: string;
+  state: 'active' | 'archived';
+  revision: number;
+}
+
 export interface MemoryInput {
   title: string;
   date: string;
@@ -35,6 +45,33 @@ export function personalJournal(db: Firestore, uid: string) {
           createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
         });
       }
+    });
+  }
+
+  async function journals() {
+    const result: Journal[] = [];
+    let cursor: QueryDocumentSnapshot | undefined;
+    do {
+      const batch = await getDocsFromServer(query(collection(user, 'journals'), orderBy('updatedAt', 'desc'),
+        ...(cursor ? [startAfter(cursor)] : []), limit(25)));
+      for (const item of batch.docs) {
+        result.push({ description: '', icon: '', colour: '#40c7bd', ...item.data(), id: item.id } as Journal);
+      }
+      cursor = batch.size === 25 ? batch.docs[24] : undefined;
+    } while (cursor);
+    return result;
+  }
+
+  async function putJournal(item: Journal) {
+    const ref = doc(user, 'journals', item.id);
+    const name = item.name.trim();
+    if (!name) throw new Error('Choose a journal name.');
+    await runTransaction(db, async tx => {
+      const old = await tx.get(ref);
+      if ((old.get('revision') ?? 0) !== item.revision) throw new Error('Journal changed. Reopen to refresh.');
+      tx.set(ref, { name, ownerId: uid, description: item.description, colour: item.colour, icon: item.icon,
+        state: item.state, revision: item.revision + 1, createdAt: old.get('createdAt') ?? serverTimestamp(),
+        updatedAt: serverTimestamp() });
     });
   }
 
@@ -174,5 +211,5 @@ export function personalJournal(db: Firestore, uid: string) {
     }
   }
 
-  return { initialize, read, page, save, openEditor, draftPage, writeDraft };
+  return { initialize, journals, putJournal, read, page, save, openEditor, draftPage, writeDraft };
 }

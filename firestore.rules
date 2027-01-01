@@ -208,10 +208,23 @@ service cloud.firestore {
         && getAfter(personalBody(request.resource.data.memoryId)).data.lastOperationId == op
         && accompanies(uid, request.resource.data.memoryId, request.resource.data.resultingRevision);
     }
-    match /users/{uid}/journals/personal {
+    function journalFields(uid, key, d) {
+      return self(uid) && (key == 'personal' || personalId(key))
+        && d.keys().hasOnly(['ownerId','name','description','colour','icon','state','revision','createdAt','updatedAt'])
+        && d.ownerId == uid && validStep(d)
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.get('description','') is string && d.get('description','').size() <= 500
+        && d.get('icon','') is string && d.get('icon','').size() <= 12
+        && d.get('colour','#40c7bd').matches('#[A-Fa-f0-9]{6}')
+        && (d.state == 'active' || (key != 'personal' && d.state == 'archived'))
+        && (resource == null ? d.createdAt == request.time : d.createdAt == resource.data.createdAt);
+    }
+    match /users/{uid}/journals/{key} {
       allow get: if self(uid);
-      allow create: if self(uid)
-        && request.resource.data == {'ownerId':uid,'name':'Personal Journal','state':'active','revision':1,'createdAt':request.time,'updatedAt':request.time};
+      allow list: if self(uid) && request.query.limit <= 25;
+      allow create, update: if journalFields(uid,key,request.resource.data);
+    }
+    match /users/{uid}/journals/personal {
       match /links/{mid} {
         allow get: if self(uid);
         allow list: if self(uid) && request.query.limit <= 25;

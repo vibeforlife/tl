@@ -25,6 +25,7 @@ const server = await createServer({
       if (id === root + '/src/services/firebase/personal.ts') {
         return code.replace('const ref = doc(drafts, input.id);',
           "await globalThis.beforeDraft?.(); const ref = doc(drafts, input.id);")
+          .replace('async function repairPage() {', 'async function repairPage() { await globalThis.beforeRepair?.();')
           .replace('const { id, revision: base,', "await globalThis.beforeSave?.(); const { id, revision: base,")
       }
       if (id !== root + '/src/services/firebase/config.ts') return
@@ -162,10 +163,63 @@ try {
     await button('Journal').click()
     await dialog.getByText('Your next Memory starts here.').waitFor()
     await button('Close').click()
+    stage = width + ' open Personal while recovery is blocked'
+    await page.evaluate(() => {
+      globalThis.beforeRepair = () => new Promise((_,reject) => {
+        globalThis.rejectRepair = () => {
+          delete globalThis.beforeRepair
+          reject(new Error('Interrupted repair'))
+        }
+      })
+    })
     await button('Personal Journal').click()
+    await page.waitForFunction(() => !!globalThis.rejectRepair)
     await dialog.getByText('Your next Memory starts here.').waitFor()
+    await page.evaluate(() => globalThis.rejectRepair())
+    await button('Retry links').click()
+    await button('Retry links').waitFor({state:'detached'})
     await button('All Memories').click()
     await dialog.locator('time[datetime="2026-01-02"]').waitFor()
+    stage = width + ' custom Journal'
+    await button('Journal').click()
+    await button('New Journal').click()
+    await label('Journal name').fill('Harbour walks')
+    await label('Description').fill('Weekends by the water')
+    await label('Icon').fill('⚓')
+    await button('Save Journal').click()
+    await dialog.getByRole('heading',{name:'Harbour walks'}).waitFor()
+    await dialog.getByRole('button',{name:'＋ Quick Memory',exact:true}).click()
+    await label('Title').fill('Lighthouse')
+    await dialog.locator('summary').click()
+    await label('Favourite').check()
+    await label('Milestone').check()
+    stage = width + ' private metadata'
+    await dialog.getByRole('combobox',{name:'Mood'}).selectOption('4')
+    await dialog.getByRole('combobox',{name:'Manual country'}).selectOption('CA')
+    await label('Private tags').fill('coast, family')
+    stage = width + ' inline person'
+    await label('New person').fill('Ava')
+    await button('Create and add').click()
+    await button('Ava ×').waitFor()
+    await dialog.getByText('Draft saved',{exact:true}).waitFor()
+    await shot('details')
+    stage = width + ' multiple links and tags'
+    await button('Save Memory').click()
+    await dialog.getByText('Lighthouse',{exact:true}).waitFor()
+    await label('Current Journal').selectOption({index:0})
+    await dialog.getByRole('heading',{name:'Harbour walks'}).waitFor()
+    await dialog.locator('.pj-meta').filter({hasText:'Canada'}).waitFor()
+    await shot('custom')
+    stage = width + ' archive settings'
+    await dialog.getByRole('button',{name:'Settings',exact:true}).click()
+    await label('Journal name').fill('Coastal walks')
+    await page.getByRole('checkbox',{name:/Archive/}).check()
+    await button('Save Journal').click()
+    await dialog.getByRole('heading',{name:'Coastal walks'}).waitFor()
+    await button('All Memories').click()
+    await dialog.getByText('Lighthouse',{exact:true}).waitFor()
+    assert.equal(await dialog.getByText('Lighthouse',{exact:true}).count(),1)
+    assert.equal(await dialog.getByText('Remember the blue notebook.').count(),0)
     stage = width + ' account isolation'
     await button('Close').click()
     await button('Sign out').click()

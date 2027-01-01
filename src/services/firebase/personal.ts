@@ -4,7 +4,49 @@ import {
   type Firestore, type Transaction, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 
+export interface Journal {
+  id: string;
+  name: string;
+  description: string;
+  colour: string;
+  icon: string;
+  state: 'active' | 'archived';
+  revision: number;
+}
+
+export interface Extras {
+  journals: string[];
+  mood: number | null;
+  favourite: boolean;
+  milestone: boolean;
+  tags: string;
+  peopleRefs: { ownerId: string; personId: string; displayName: string }[];
+  location: { name: string; latitude: number; longitude: number; mapboxPlaceId: string;
+    countrySource?: 'mapbox-search-box'; countryCode?: string; countryName?: string } | null;
+  manualCountry: { countryCode: string; countryName: string } | null;
+}
+
+export const emptyExtras: Extras = {
+  journals: [], mood: null, tags: '', favourite: false, milestone: false,
+  peopleRefs: [], location: null, manualCountry: null,
+};
+
+function fields(value: Extras = emptyExtras) {
+  const { journals, mood, favourite, milestone, tags } = value;
+  const privateTags = [...new Set(tags.split(',').map(tag => tag.trim()).filter(Boolean))];
+  if (privateTags.length > 8) throw new Error('Choose up to eight private tags.');
+  return { selectedJournalIds: journals, mood, favourite, milestone, privateTags };
+}
+
+function same(a: unknown, b: unknown) {
+  // Compare persisted fields in a stable order, excluding server timestamps and revision metadata.
+  const keys = ['ownerId','personId','displayName','latitude','longitude','name','mapboxPlaceId',
+    'countrySource','countryCode','countryName','selectedJournalIds','mood','favourite','milestone','privateTags'];
+  return JSON.stringify(a, keys) === JSON.stringify(b, keys);
+}
+
 export interface MemoryInput {
+  extra?: Extras;
   title: string;
   date: string;
   story: string;
@@ -16,38 +58,162 @@ export interface PersonalMemory extends MemoryInput {
   revision: number;
 }
 
+class InconsistentMemory extends Error {}
+
 export function personalJournal(db: Firestore, uid: string) {
   const user = doc(db, 'users', uid);
   const journal = doc(user, 'journals', 'personal');
   const links = collection(journal, 'links');
   const paths = (id: string) => ({
+    details: doc(user, 'memoryDetails', id),
     body: doc(db, 'memories', id),
     route: doc(db, 'memoryRoutes', id),
     note: doc(user, 'privateNotes', 'memory', 'items', id),
     link: doc(links, id),
   });
 
-  function initialize() {
-    return runTransaction(db, async tx => {
+  async function initialize() {
+    await runTransaction(db, async tx => {
       if (!(await tx.get(journal)).exists()) {
         tx.set(journal, {
-          name: 'Personal Journal', ownerId: uid, state: 'active', revision: 1,
+          name: 'Personal Journal', description: '', icon: '', colour: '#40c7bd', ownerId: uid, state: 'active', revision: 1,
           createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
         });
       }
+    }).catch(async error => {
+      // Two tabs may both see the default Journal missing before the first commit.
+      if (!(await runTransaction(db, tx => tx.get(journal))).exists()) throw error;
+    });
+  }
+
+  // The body commit records the intended set. Publish one link per transaction,
+  // including refreshed dates, then acknowledge that revision. Replays are safe.
+  async function reconcile(id: string, revision: number) {
+    const refs = paths(id);
+    const state = await runTransaction(db, async tx => {
+      const details = await tx.get(refs.details);
+      const route = await tx.get(refs.route);
+      const body = await tx.get(refs.body);
+      if ([details, route, body].some(item => item.get('revision') !== revision)) {
+        throw new InconsistentMemory('Journal links still need recovery.');
+      }
+      if (!details.get('pending')) return null;
+      const current: string[] = route.get('customIds') ?? [];
+      const desired: string[] = details.get('selectedJournalIds');
+      return { desired, keys: [...new Set([...current, ...desired])] };
+    });
+    if (!state) return;
+    for (const key of state.keys) {
+      await runTransaction(db, async tx => {
+        const route = await tx.get(refs.route);
+        if (route.get('revision') !== revision) throw new InconsistentMemory('Memory changed during recovery.');
+        const ref = doc(user, 'journals', key, 'links', id);
+        const link = await tx.get(ref);
+        const include = state.desired.includes(key);
+        if (!include && !link.exists()) return;
+        if (include && link.get('memoryRevision') === revision) return;
+        if (include) {
+          const body = await tx.get(refs.body);
+          tx.set(ref, { memoryId: id, memoryRevision: revision, date: body.get('date'),
+            linkedAt: link.get('linkedAt') ?? serverTimestamp() });
+        } else tx.delete(ref);
+        if (include !== link.exists()) {
+          const ids: string[] = route.get('customIds');
+          tx.update(refs.route, {
+            customIds: include ? [...ids, key] : ids.filter(k => k !== key),
+            linkCount: route.get('linkCount') + (include ? 1 : -1),
+            linkRevision: route.get('linkRevision') + 1, lastLinkJournalId: key, updatedAt: serverTimestamp(),
+          });
+        }
+      });
+    }
+    await runTransaction(db, async tx => {
+      const details = await tx.get(refs.details);
+      const route = await tx.get(refs.route);
+      const body = await tx.get(refs.body);
+      if ([details, route, body].some(item => item.get('revision') !== revision)) {
+        throw new InconsistentMemory('Memory changed during recovery.');
+      }
+      // Rules also verify the exact set and every published link revision.
+      if (details.get('pending')) tx.update(refs.details, { pending: false });
+    });
+  }
+
+  // Keep the cursor scoped to this account. Each request visits at most one
+  // nonempty page, even when none of its records can advance.
+  let checkpoint: QueryDocumentSnapshot | undefined;
+  let inFlight: Promise<boolean> | undefined;
+  async function repairPage() {
+    const pending = query(collection(user, 'memoryDetails'), where('pending', '==', true));
+    const first = () => getDocsFromServer(query(pending, limit(25)));
+    let batch = checkpoint ? await getDocsFromServer(query(pending, startAfter(checkpoint), limit(25))) : await first();
+    if (checkpoint && batch.empty) batch = await first();
+    checkpoint = batch.size === 25 ? batch.docs[24] : undefined;
+    for (const item of batch.docs) {
+      try {
+        await reconcile(item.id, item.get('revision'));
+      } catch (error) {
+        // A stale or inaccessible record must not starve the rest of the page.
+        if (error instanceof InconsistentMemory || (error as { code?: string })?.code === 'permission-denied') continue;
+        throw error;
+      }
+    }
+    return !batch.empty && !(await getDocsFromServer(query(pending, limit(1)))).empty;
+  }
+
+  function repair() {
+    inFlight ??= repairPage().finally(() => { inFlight = undefined; });
+    return inFlight;
+  }
+
+  async function journals() {
+    const result: Journal[] = [];
+    let cursor: QueryDocumentSnapshot | undefined;
+    do {
+      const batch = await getDocsFromServer(query(collection(user, 'journals'), orderBy('updatedAt', 'desc'),
+        ...(cursor ? [startAfter(cursor)] : []), limit(25)));
+      for (const item of batch.docs) {
+        result.push({ description: '', icon: '', colour: '#40c7bd', ...item.data(), id: item.id } as Journal);
+      }
+      cursor = batch.size === 25 ? batch.docs[24] : undefined;
+    } while (cursor);
+    return result;
+  }
+
+  async function putJournal(item: Journal) {
+    const ref = doc(user, 'journals', item.id);
+    const name = item.name.trim();
+    if (!name) throw new Error('Choose a journal name.');
+    await runTransaction(db, async tx => {
+      const old = await tx.get(ref);
+      if ((old.get('revision') ?? 0) !== item.revision) throw new Error('Journal changed. Reopen to refresh.');
+      tx.set(ref, { name, ownerId: uid, description: item.description, colour: item.colour, icon: item.icon,
+        state: item.state, revision: item.revision + 1, createdAt: old.get('createdAt') ?? serverTimestamp(),
+        updatedAt: serverTimestamp() });
     });
   }
 
   async function readMemory(tx: Transaction, id: string): Promise<PersonalMemory> {
     const refs = paths(id);
-    const [body, note, route] = await Promise.all([tx.get(refs.body), tx.get(refs.note), tx.get(refs.route)]);
+    const [body, note, route, details] = await Promise.all([
+      tx.get(refs.body), tx.get(refs.note), tx.get(refs.route), tx.get(refs.details),
+    ]);
     if (!body.exists() || !note.exists() || !route.exists() ||
-        body.get('revision') !== route.get('revision') || body.get('revision') !== note.get('revision')) {
-      throw new Error('This memory is unavailable.');
+        body.get('revision') !== route.get('revision') || body.get('revision') !== note.get('revision') ||
+        (details.exists() && details.get('revision') !== body.get('revision'))) {
+      throw new InconsistentMemory('This memory is unavailable.');
     }
+    const manual = body.get('manualCountry');
+    const extra: Extras = details.exists() ? {
+      journals: details.get('selectedJournalIds'), mood: details.get('mood'), tags: details.get('privateTags').join(', '),
+      favourite: details.get('favourite'), milestone: details.get('milestone'),
+      peopleRefs: body.get('peopleRefs'), location: body.get('location'),
+      manualCountry: manual ? { countryName: manual.countryName, countryCode: manual.countryCode } : null,
+    } : emptyExtras;
     return {
+      ...(JSON.stringify(extra) === JSON.stringify(emptyExtras) ? {} : { extra }),
       id, revision: body.get('revision'), title: body.get('title'), date: body.get('date'),
-      story: body.get('story'), linked: route.get('linkCount') === 1, note: note.get('text'),
+      story: body.get('story'), linked: route.get('linkCount') > (route.get('customIds') ?? []).length, note: note.get('text'),
     };
   }
 
@@ -55,20 +221,25 @@ export function personalJournal(db: Firestore, uid: string) {
     return runTransaction(db, tx => readMemory(tx, id));
   }
 
-  async function page(linked: boolean, cursor?: QueryDocumentSnapshot) {
-    const source = linked ? links : query(collection(db, 'memories'),
+  async function page(linked: boolean | string, cursor?: QueryDocumentSnapshot) {
+    const source = typeof linked === 'string' ? collection(user, 'journals', linked, 'links') : linked ? links : query(collection(db, 'memories'),
       where('authorId', '==', uid), where('state', '==', 'active'),
       where('journeyId', '==', null), where('schemaVersion', '==', 1));
     const result = await getDocsFromServer(query(source, orderBy('date', 'desc'),
       ...(cursor ? [startAfter(cursor)] : []), limit(25)));
-    const items = await Promise.all(result.docs.map(async snapshot => {
-      const memory = await read(snapshot.id);
-      if (linked && (!memory.linked || memory.revision !== snapshot.get('memoryRevision'))) {
-        throw new Error('The journal changed. Refresh to see the latest entries.');
+    const rows = await Promise.all(result.docs.map(async snapshot => {
+      const memory = await read(snapshot.id).catch(error => {
+        if (error instanceof InconsistentMemory) return null;
+        throw error;
+      });
+      if (!memory) return null;
+      if (linked && (!(typeof linked === 'string' ? memory.extra?.journals.includes(linked) : memory.linked) || memory.revision !== snapshot.get('memoryRevision'))) {
+        return null;
       }
       return memory;
     }));
-    return { items, cursor: result.size === 25 ? result.docs[24] : undefined };
+    const items = rows.filter(row => row !== null);
+    return { items, incomplete: items.length !== rows.length, cursor: result.size === 25 ? result.docs[24] : undefined };
   }
 
   const drafts = collection(user, 'drafts');
@@ -77,7 +248,7 @@ export function personalJournal(db: Firestore, uid: string) {
   function decodeDraft(snapshot: QueryDocumentSnapshot) {
     const { title, story, date, linked, draftNote, baseRevision, revision, operationId } = snapshot.data();
     return {
-      memory: { id: snapshot.id, title, story, date, linked, note: draftNote, revision: baseRevision },
+      memory: { ...(snapshot.get('extra') ? { extra: snapshot.get('extra') } : {}), id: snapshot.id, title, story, date, linked, note: draftNote, revision: baseRevision },
       version: revision as number, op: operationId as string,
     };
   }
@@ -112,7 +283,7 @@ export function personalJournal(db: Firestore, uid: string) {
         return 0;
       }
       const { title, story, date, note, linked, revision } = input;
-      tx.set(ref, { title, story, date, linked, draftNote: note, baseRevision: revision,
+      tx.set(ref, { extra: input.extra ?? null, title, story, date, linked, draftNote: note, baseRevision: revision,
         operationId: op, revision: version + 1, updatedAt: serverTimestamp() });
       return version + 1;
     });
@@ -125,6 +296,7 @@ export function personalJournal(db: Firestore, uid: string) {
       throw new Error('Choose a valid date.');
     }
     const refs = paths(id);
+    const extra = input.extra ?? emptyExtras;
     const receipt = doc(user, 'operations', op);
     const revision = base + 1;
     const commit = (recover?: { error: unknown }) => runTransaction(db, async tx => {
@@ -136,12 +308,22 @@ export function personalJournal(db: Firestore, uid: string) {
             body?.get('lastOperationId') === op && body.get('title') === title &&
             body.get('story') === story && body.get('date') === date &&
             (await tx.get(refs.note)).get('text') === note &&
-            (await tx.get(refs.route)).get('linkCount') === Number(linked)) return revision;
+            same(body.get('location'), extra.location) && same(body.get('peopleRefs'), extra.peopleRefs) &&
+            same(body.get('manualCountry'), extra.manualCountry) &&
+            same((await tx.get(refs.details)).data(), fields(extra)) &&
+            (await tx.get(refs.link)).exists() === linked) return revision;
         throw new Error('This save has changed. Reload before retrying.');
       }
       if (recover) throw recover.error;
       if (base && body?.get('revision') !== base) {
         throw new Error('This memory changed elsewhere. Reload before editing again.');
+      }
+      const route = base ? await tx.get(refs.route) : undefined;
+      const customIds: string[] = route?.get('customIds') ?? [];
+      for (const key of extra.journals) {
+        if (!customIds.includes(key) && (await tx.get(doc(user, 'journals', key))).get('state') !== 'active') {
+          throw new Error('Remove archived journals from new selections.');
+        }
       }
       const oldLink = base ? await tx.get(refs.link) : undefined;
       const draft = doc(drafts, id);
@@ -153,10 +335,14 @@ export function personalJournal(db: Firestore, uid: string) {
       const now = serverTimestamp();
       const step = { revision, updatedAt: now };
       const createdAt = body?.get('createdAt') ?? now;
-      tx.set(refs.body, { ...step, createdAt, authorId: uid, schemaVersion: 1, state: 'active',
+      const old = body?.get('manualCountry');
+      const manualCountry = extra.manualCountry && (same(old, extra.manualCountry) ? old :
+        { ...extra.manualCountry, source: 'manual', assignedBy: uid, assignedAt: now });
+      tx.set(refs.details, { ...fields(extra), revision, pending: Boolean(customIds.length || extra.journals.length) });
+      tx.set(refs.body, { peopleRefs: extra.peopleRefs, location: extra.location, manualCountry, ...step, createdAt, authorId: uid, schemaVersion: 1, state: 'active',
         journeyId: null, title, story, date, lastOperationId: op });
       tx.set(refs.route, { ...step, authorId: uid, state: 'active', source: 'personal', epoch: 1,
-        linkCount: Number(linked), linkRevision: revision, lastOperationId: op });
+        customIds, linkCount: customIds.length + Number(linked), linkRevision: (route?.get('linkRevision') ?? 0) + 1, lastOperationId: op });
       tx.set(receipt, { action: 'save', memoryId: id, resultingRevision: revision, epoch: 1, committedAt: now });
       tx.set(refs.note, { ...step, createdAt, text: note });
       if (linked) {
@@ -166,13 +352,15 @@ export function personalJournal(db: Firestore, uid: string) {
       return revision;
     });
     try {
-      return await commit();
+      await commit();
     } catch (error) {
       // A competing commit may consume the draft and receipt between reads.
       // Reconcile only against the receipt and exact committed values, never rewrite.
-      return commit({ error });
+      await commit({ error });
     }
+    await reconcile(id, revision);
+    return revision;
   }
 
-  return { initialize, read, page, save, openEditor, draftPage, writeDraft };
+  return { initialize, repair, journals, putJournal, read, page, save, openEditor, draftPage, writeDraft };
 }

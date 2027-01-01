@@ -49,7 +49,8 @@ function Editor({ store, draft, finish, setExit }: {
   }
 
   function change(patch: Partial<PersonalMemory>) {
-    const value = { ...memory, ...patch };
+    if (locked.current) return;
+    const value = { ...latest.current, ...patch };
     latest.current = value;
     setMemory(value);
     changed.current = true;
@@ -58,11 +59,15 @@ function Editor({ store, draft, finish, setExit }: {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       void persist(value).then(() => {
-        if (latest.current === value) {
+        if (!locked.current && latest.current === value) {
           changed.current = false;
           setStatus('Draft saved');
         }
-      }).catch(() => setStatus('Draft not saved. Check your connection.'));
+      }).catch(reason => {
+        if (locked.current || latest.current !== value) return;
+        setStatus('Draft not saved');
+        setError(message(reason));
+      });
     }, 600);
   }
 
@@ -72,21 +77,25 @@ function Editor({ store, draft, finish, setExit }: {
         !window.confirm('Discard this draft? Saved memories and Private Notes will stay unchanged.')) return;
     locked.current = true;
     setBusy(true);
+    setStatus(action === 'cancel' ? 'Discarding…' : 'Saving…');
     setError('');
     window.clearTimeout(timer.current);
     try {
+      // The queue drains even after rejection. Only a confirmed snapshot may leave.
       await pending.current;
+      const current = latest.current;
       if (action === 'cancel') {
-        if (version.current) await store.writeDraft(memory, draft.op, version.current, true);
+        if (version.current) await store.writeDraft(current, draft.op, version.current, true);
       } else {
-        await persist(memory);
-        if (action === 'save') await store.save(memory, draft.op, version.current);
+        await persist(current);
+        if (persisted.current !== latest.current) throw new Error('Changes still pending. Try again.');
+        if (action === 'save') await store.save(current, draft.op, version.current);
       }
       changed.current = false;
-      finish(action === 'keep' && version.current ? 'drafts' : memory.linked ? 'journal' : 'all');
+      finish(action === 'keep' && version.current ? 'drafts' : current.linked ? 'journal' : 'all');
     } catch (reason) {
       setError(message(reason));
-      setStatus(version.current ? 'Check your saved draft before leaving.' : 'Changes not saved');
+      setStatus(persisted.current === latest.current && version.current ? 'Draft retained. Action failed.' : 'Changes not saved');
       locked.current = false;
       setBusy(false);
     }
@@ -139,7 +148,41 @@ function Editor({ store, draft, finish, setExit }: {
 }
 
 function Timeline({ store, view, edit }: { store: Store; view: View; edit: (draft: Draft) => void }) {
-  const [entries, setEntries] = useState<Draft[]>([]);
+  const [entries, setEntries] = useState<Array<{ memory: PersonalMemory }>>([]);
+  const [existing, setExisting] = useState<Draft | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [editError, setEditError] = useState('');
+  async function open(memory: PersonalMemory) {
+    setChecking(true);
+    setEditError('');
+    try {
+      const saved = await store.findDraft(memory.id);
+      if (saved && view !== 'drafts') setExisting(saved);
+      else if (saved) edit(saved);
+      else if (view === 'drafts') throw new Error('Draft no longer available. Reopen Drafts.');
+      else edit(start(await store.read(memory.id)));
+    } catch (reason) {
+      setEditError(message(reason));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function discard(item: Draft) {
+    setChecking(true);
+    setEditError('');
+    try {
+      await store.writeDraft(item.memory, item.op, item.version, true);
+      setExisting(null);
+      cursor.current = undefined;
+      setEntries([]);
+      await load();
+    } catch (reason) {
+      setEditError(message(reason));
+    } finally {
+      setChecking(false);
+    }
+  }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const cursor = useRef<Awaited<ReturnType<Store['page']>>['cursor']>(undefined);
@@ -152,7 +195,7 @@ function Timeline({ store, view, edit }: { store: Store; view: View; edit: (draf
         : await store.page(view === 'journal', cursor.current);
       if (signal?.aborted) return;
       cursor.current = result.cursor;
-      const more = 'drafts' in result ? result.drafts : result.items.map(start);
+      const more = 'drafts' in result ? result.drafts : result.items.map(memory => ({ memory }));
       setEntries(old => [...new Map([...old, ...more].map(item => [item.memory.id, item])).values()]);
     } catch (reason) {
       setError(message(reason));
@@ -171,6 +214,15 @@ function Timeline({ store, view, edit }: { store: Store; view: View; edit: (draf
   return <>
     <p className="pj-sub">{view === 'drafts' ? 'Resume an unfinished Memory or edit.' :
       view === 'all' ? 'All your personal Memories, including those outside the Journal.' : 'Your private timeline · Newest first'}</p>
+    {editError && <p role="alert">{editError}</p>}
+    {existing && <section>
+      <p>A draft already exists for this Memory. Discarding it leaves the saved Memory and Private Note unchanged.</p>
+      <div className="pj-buttons">
+        <button className="text-button" disabled={checking} onClick={() => setExisting(null)}>Back</button>
+        <button className="text-button" disabled={checking} onClick={() => void discard(existing)}>Discard draft</button>
+        <button className="primary-button" disabled={checking} onClick={() => edit(existing)}>Resume</button>
+      </div>
+    </section>}
     <div className="pj-list">
       {entries.map(item => {
         const m = item.memory;
@@ -182,7 +234,7 @@ function Timeline({ store, view, edit }: { store: Store; view: View; edit: (draf
             {m.story && <p>{m.story}</p>}
             {m.note && <small>{view === 'drafts' ? 'Draft Private Note' : 'Private Note'} · Only you</small>}
           </div>
-          <button className="text-button" onClick={() => edit(item)}>{view === 'drafts' ? 'Resume' : 'Edit'}</button>
+          <button className="text-button" disabled={checking || loading || !!existing} onClick={() => void open(m)}>{view === 'drafts' ? 'Resume' : 'Edit'}</button>
         </article>;
       })}
     </div>

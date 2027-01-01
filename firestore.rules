@@ -194,7 +194,8 @@ service cloud.firestore {
         && request.resource.data.epoch == 1 && validStep(request.resource.data)
         && request.resource.data.linkCount in [0, 1]
         && request.resource.data.linkRevision == request.resource.data.revision
-        && (resource == null || (self(resource.data.authorId) && resource.data.source == 'personal'
+        && (resource == null || (self(resource.data.authorId)
+          && request.resource.data.authorId == resource.data.authorId && resource.data.source == 'personal'
           && resource.data.state == 'active' && resource.data.epoch == 1))
         && accompanies(request.resource.data.authorId, mid, request.resource.data.revision);
     }

@@ -4,6 +4,7 @@
 
 - personal.mjs exercises direct SDK denials, concurrent retries, draft conflicts, changed dates, account boundaries and unlinking. Interruption is simulated by resuming a persisted draft and replaying a commit.
 - personal-browser.mjs signs up synthetic accounts at 1440×940 and 390×844 in Chrome, checks defaults, reload/resume, cancel with a changed note, date edits, unlink and sign-out/account isolation. Review journal-screens on the PR run.
+- The isolated Vite harness injects draft and save failures and pauses a write during rapid edits and Back. It verifies recovery, second-tab Resume/Discard, committed note preservation and fresh timelines after reopening. Direct SDK tests reject route author changes alone and alongside body changes, source changes and epoch changes.
 - This covers online capture only. Physical devices, production index readiness, broad authenticated Journey regression and offline account switching remain separate checks. No durable persistence or production verification.
 
 # M0 verification

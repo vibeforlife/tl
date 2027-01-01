@@ -41,7 +41,7 @@ export async function verifyPersonal(suite) {
     for (const patch of [{authorId:'bob'}, {journeyId:'trip'}, {revision:3}, {story:'changed'}, {id:'fake'}]) {
       await assertFails(db.doc(body).update(patch))
     }
-    for (const patch of [{source:'managed'}, {epoch:2}, {linkCount:0}, {state:'retired'}]) {
+    for (const patch of [{authorId:'bob'}, {source:'managed'}, {epoch:2}, {linkCount:0}, {state:'retired'}]) {
       await assertFails(db.doc(route).update(patch))
     }
     await assertFails(db.doc(receipt).update({resultingRevision:2}))
@@ -55,7 +55,7 @@ export async function verifyPersonal(suite) {
     for (const [target, patch] of [
       [body, {authorId:'bob'}], [body, {journeyId:'trip'}], [body, {privateNote:'hidden'}],
       [body, {revision:4}], [route, {linkCount:0}], [route, {linkRevision:0}],
-      [route, {source:'managed'}], [route, {epoch:2}], [route, {lastOperationId:op}],
+      [route, {authorId:'bob'}], ['transfer', {authorId:'bob'}], [route, {source:'managed'}], [route, {epoch:2}], [route, {lastOperationId:op}],
       [link, {date:'2026-03-03'}], [link, {memoryId:randomUUID()}],
       [note, {revision:1}], ['receipt', {resultingRevision:99}],
       ['receipt', {memoryId:randomUUID()}], ['receipt', {requestFingerprint:'forged'}],
@@ -73,11 +73,13 @@ export async function verifyPersonal(suite) {
       ]) {
         if (path === target && !patch) continue
         const ref = db.doc(path === 'receipt' ? 'users/alice/operations/'+next : path)
-        batch.set(ref, path === target ? {...value,...patch} : value)
+        const transfer = target === 'transfer' && (path === route || path === body)
+        batch.set(ref, path === target || transfer ? {...value,...patch} : value)
       }
       await assertFails(batch.commit())
     }
     assert.equal((await store.read(id)).revision,1)
+    assert.equal((await db.doc(route).get()).data().authorId,'alice')
     stage = 'date and timeline'
     const edited = {...input, date:'2026-02-02', revision:1, note:'Changed'}
     await store.save(edited, randomUUID())

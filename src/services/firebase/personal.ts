@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDocsFromServer, limit, orderBy, query, runTransaction,
+  collection, doc, getDocFromServer, getDocsFromServer, limit, orderBy, query, runTransaction,
   serverTimestamp, startAfter, where,
   type Firestore, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
@@ -72,17 +72,24 @@ export function personalJournal(db: Firestore, uid: string) {
   const drafts = collection(user, 'drafts');
   const conflict = 'This draft changed elsewhere. Reopen the journal to resume the latest version.';
 
+  function decodeDraft(snapshot: QueryDocumentSnapshot) {
+    const { title, story, date, linked, draftNote, baseRevision, revision, operationId } = snapshot.data();
+    return {
+      memory: { id: snapshot.id, title, story, date, linked, note: draftNote, revision: baseRevision },
+      version: revision as number, op: operationId as string,
+    };
+  }
+
+  async function findDraft(id: string) {
+    const snapshot = await getDocFromServer(doc(drafts, id));
+    return snapshot.exists() ? decodeDraft(snapshot) : null;
+  }
+
   async function draftPage(cursor?: QueryDocumentSnapshot) {
     const result = await getDocsFromServer(query(drafts, orderBy('updatedAt', 'desc'),
       ...(cursor ? [startAfter(cursor)] : []), limit(25)));
     return {
-      drafts: result.docs.map(snapshot => {
-        const { title, story, date, linked, draftNote, baseRevision, revision, operationId } = snapshot.data();
-        return {
-          memory: { id: snapshot.id, title, story, date, linked, note: draftNote, revision: baseRevision },
-          version: revision as number, op: operationId as string,
-        };
-      }),
+      drafts: result.docs.map(decodeDraft),
       cursor: result.size === 25 ? result.docs[24] : undefined,
     };
   }
@@ -161,5 +168,5 @@ export function personalJournal(db: Firestore, uid: string) {
     }
   }
 
-  return { initialize, read, page, save, draftPage, writeDraft };
+  return { initialize, read, page, save, findDraft, draftPage, writeDraft };
 }

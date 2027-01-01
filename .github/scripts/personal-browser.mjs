@@ -21,6 +21,12 @@ const server = await createServer({
     name: 'isolated-firebase',
     enforce: 'pre',
     transform(code, id) {
+      // Fault injection exists only in this isolated Vite test server.
+      if (id === root + '/src/services/firebase/personal.ts') {
+        return code.replace('const ref = doc(drafts, input.id);',
+          "await globalThis.beforeDraft?.(); const ref = doc(drafts, input.id);")
+          .replace('const { id, revision: base,', "await globalThis.beforeSave?.(); const { id, revision: base,")
+      }
       if (id !== root + '/src/services/firebase/config.ts') return
       return code + `
         import { getAuth, connectAuthEmulator } from 'firebase/auth';
@@ -39,9 +45,10 @@ const browser = await chromium.launch({ executablePath: env.CHROME_BIN || '/usr/
 let stage = 'launch'
 try {
   for (const [width,height] of [[1440,940],[390,844]]) {
-    const page = await browser.newPage({ viewport:{width,height}, timezoneId:'America/Toronto' })
+    const context = await browser.newContext({ viewport:{width,height}, timezoneId:'America/Toronto' })
+    const page = await context.newPage()
     page.setDefaultTimeout(20000)
-    await page.route('**/*', route => {
+    await context.route('**/*', route => {
       const url = new URL(route.request().url())
       return url.hostname === '127.0.0.1' && ['5176','9099','8180','9199'].includes(url.port)
         ? route.continue() : route.abort()
@@ -67,7 +74,31 @@ try {
     await button('＋ Quick Memory').click()
     assert.equal(await label('Date').inputValue(),await page.evaluate(()=>new Date().toLocaleDateString('sv-SE')))
     assert.ok(await label('Include in Personal Journal').isChecked())
+    stage = width + ' failed autosave and Keep'
+    await page.evaluate(() => {
+      globalThis.beforeDraft = () => { throw new Error('Synthetic write rejection') }
+    })
+    await label('Title').fill('First attempt')
+    await dialog.getByText('Draft not saved',{exact:true}).waitFor()
+    await button('Keep draft').click()
+    await dialog.getByText('Changes not saved',{exact:true}).waitFor()
+    assert.equal(await label('Title').inputValue(),'First attempt')
+    stage = width + ' pending write and rapid navigation'
+    await page.evaluate(() => {
+      globalThis.beforeDraft = () => new Promise(resolve => {
+        delete globalThis.beforeDraft
+        globalThis.releaseDraft = resolve
+      })
+    })
+    await label('Title').fill('Pending')
+    await page.waitForFunction(() => !!globalThis.releaseDraft)
+    await label('Title').fill('Intermediate')
     await label('Title').fill('The first ferry')
+    await button('Back to journal').click()
+    assert.ok(await label('Title').isDisabled())
+    await page.evaluate(() => globalThis.releaseDraft())
+    await button('Resume').click()
+    assert.equal(await label('Title').inputValue(),'The first ferry')
     await label('Story').fill('Fog lifted from the harbour just as the bell rang. We had the whole upper deck to ourselves.')
     await label('Private Note').fill('Remember the blue notebook.')
     await dialog.getByText('Draft saved',{exact:true}).waitFor()
@@ -78,11 +109,41 @@ try {
     await button('Drafts').click()
     await button('Resume').click()
     assert.equal(await label('Private Note').inputValue(),'Remember the blue notebook.')
+    stage = width + ' rejected save and retry'
+    await page.evaluate(() => {
+      globalThis.beforeSave = () => { throw new Error('Synthetic save rejection') }
+    })
+    await button('Save Memory').click()
+    await dialog.getByText('Synthetic save rejection').waitFor()
+    assert.equal(await label('Private Note').inputValue(),'Remember the blue notebook.')
+    await page.evaluate(() => { delete globalThis.beforeSave })
     await button('Save Memory').click()
     await button('Edit').waitFor()
     await shot('timeline')
+    stage = width + ' second tab draft conflict'
+    const other = await context.newPage()
+    other.setDefaultTimeout(20000)
+    await other.goto('http://127.0.0.1:5176/tl/')
+    const otherButton = name => other.getByRole('button',{name,exact:true})
+    await otherButton('Personal Journal').click()
+    await otherButton('Edit').click()
+    await other.getByRole('textbox',{name:'Private Note'}).fill('Other tab draft')
+    await otherButton('Keep draft').click()
+    await otherButton('Resume').waitFor()
+    await other.close()
+    await button('Edit').click()
+    await button('Resume').click()
+    assert.equal(await label('Private Note').inputValue(),'Other tab draft')
+    await button('Keep draft').click()
+    await button('Journal').click()
+    await button('Edit').click()
+    await button('Discard draft').click()
+    await button('Drafts').click()
+    await dialog.getByText('No drafts to resume.').waitFor()
+    await button('Journal').click()
     stage = width + ' cancel edit'
     await button('Edit').click()
+    assert.equal(await label('Private Note').inputValue(),'Remember the blue notebook.')
     await label('Private Note').fill('Discard this draft')
     await dialog.getByText('Draft saved',{exact:true}).waitFor()
     page.once('dialog',prompt=>prompt.accept())
@@ -100,6 +161,11 @@ try {
     await button('Edit').waitFor()
     await button('Journal').click()
     await dialog.getByText('Your next Memory starts here.').waitFor()
+    await button('Close').click()
+    await button('Personal Journal').click()
+    await dialog.getByText('Your next Memory starts here.').waitFor()
+    await button('All Memories').click()
+    await dialog.locator('time[datetime="2026-01-02"]').waitFor()
     stage = width + ' account isolation'
     await button('Close').click()
     await button('Sign out').click()
@@ -108,7 +174,7 @@ try {
     await button('All Memories').click()
     await dialog.getByText('Your next Memory starts here.').waitFor()
     assert.equal(await page.getByText('The first ferry').count(),0)
-    await page.close()
+    await context.close()
     stdout.write('Passed authenticated journal checks at ' + width + '\n')
   }
 } catch (error) {

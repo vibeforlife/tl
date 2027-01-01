@@ -160,6 +160,20 @@ export async function verifyPersonal(suite) {
     const r = db.doc('memoryRoutes/'+full.id)
     assert.equal((await r.get()).data().linkCount,3)
     await assertFails(r.update({customIds:[],linkCount:1}))
+    stage = 'interrupted link repair'
+    // Restore the checkpoint immediately after the body commit and first link.
+    await suite.withSecurityRulesDisabled(async admin => {
+      const batch = admin.firestore().batch()
+      batch.delete(admin.firestore().doc(customLink))
+      batch.update(admin.firestore().doc('memoryRoutes/'+full.id),{customIds:[second.id],linkCount:2})
+      batch.update(admin.firestore().doc('users/alice/memoryDetails/'+full.id),{pending:true})
+      await batch.commit()
+    })
+    await assertFails(db.doc('users/alice/memoryDetails/'+full.id).update({pending:false}))
+    await secondSession.initialize()
+    await secondSession.initialize()
+    assert.equal((await r.get()).data().linkCount,3)
+    assert.equal((await store.page(book.id)).items.length,1)
     stage = 'archive and reindex'
     await store.putJournal({...book,revision:2,state:'archived'})
     const moved = {...full,date:'2025-01-01',revision:1}
@@ -171,6 +185,21 @@ export async function verifyPersonal(suite) {
     assert.equal((await store.page(second.id)).items.length,0)
     assert.equal((await r.get()).data().linkCount,0)
     assert.equal((await store.page(false)).items.at(-1).id,full.id)
+    stage = 'bounded maximum'
+    const journals = [second.id]
+    for (let i=0;i<3;i++) {
+      const id = randomUUID()
+      await store.putJournal({...book,id})
+      journals.push(id)
+    }
+    const peopleRefs = [person]
+    for (const key of ['two','three']) {
+      await db.doc('users/alice/people/'+key).set({ownerId:'alice',name:key,normalizedName:key,aliases:[]})
+      peopleRefs.push({...person,personId:key,displayName:key})
+    }
+    const max = {...full,id:randomUUID(),extra:{...extra,journals,peopleRefs,tags:'1,2,3,4,5,6,7,8'}}
+    await store.save(max,randomUUID())
+    assert.equal((await store.read(max.id)).extra.journals.length,4)
     stdout.write('Passed private Memory contract\n')
   } catch (error) {
     stdout.write('::error::Personal tests failed at ' + stage + ' ' + error.message.slice(0,1600).replaceAll('\n',' ') + '\n')

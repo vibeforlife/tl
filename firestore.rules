@@ -189,23 +189,47 @@ service cloud.firestore {
           && c.countryName is string && c.countryName.size() > 0
           && (c.assignedAt == request.time || (resource != null && c == resource.data.manualCountry))));
     }
-    function validDetails(d) {
+    function selectable(uid, key) {
+      return personalId(key) && ((resource != null && key in resource.data.selectedJournalIds)
+        || getAfter(/databases/$(database)/documents/users/$(uid)/journals/$(key)).data.state == 'active');
+    }
+    function indexed(uid, mid, key, rev) {
+      return getAfter(/databases/$(database)/documents/users/$(uid)/journals/$(key)/links/$(mid)).data.memoryRevision == rev;
+    }
+    function refreshed(uid, mid, d) {
+      let ids = d.selectedJournalIds;
+      return ids.toSet() == getAfter(personalRoute(mid)).data.customIds.toSet()
+        && (ids.size() < 1 || indexed(uid,mid,ids[0],d.revision))
+        && (ids.size() < 2 || indexed(uid,mid,ids[1],d.revision))
+        && (ids.size() < 3 || indexed(uid,mid,ids[2],d.revision))
+        && (ids.size() < 4 || indexed(uid,mid,ids[3],d.revision));
+    }
+    function validDetails(uid,mid,d) {
       let ids = d.selectedJournalIds;
       return d.keys().hasOnly(['revision','pending','selectedJournalIds','mood','privateTags','favourite','milestone'])
         && d.mood in [null,1,2,3,4,5] && d.favourite is bool && d.milestone is bool
-        && d.privateTags is string && d.privateTags.size() <= 500 && d.pending is bool
+        && d.privateTags is list && d.privateTags.size() <= 8 && d.pending is bool
+        && (d.privateTags.size() < 1 || d.privateTags[0] is string)
+        && (d.privateTags.size() < 2 || d.privateTags[1] is string)
+        && (d.privateTags.size() < 3 || d.privateTags[2] is string)
+        && (d.privateTags.size() < 4 || d.privateTags[3] is string)
+        && (d.privateTags.size() < 5 || d.privateTags[4] is string)
+        && (d.privateTags.size() < 6 || d.privateTags[5] is string)
+        && (d.privateTags.size() < 7 || d.privateTags[6] is string)
+        && (d.privateTags.size() < 8 || d.privateTags[7] is string)
+        && (d.pending || (ids.size() == 0 && getAfter(personalRoute(mid)).data.customIds.size() == 0))
         && ids is list && ids.size() <= 4 && ids.toSet().size() == ids.size()
-        && (ids.size() < 1 || personalId(ids[0])) && (ids.size() < 2 || personalId(ids[1]))
-        && (ids.size() < 3 || personalId(ids[2])) && (ids.size() < 4 || personalId(ids[3]));
+        && (ids.size() < 1 || selectable(uid,ids[0])) && (ids.size() < 2 || selectable(uid,ids[1]))
+        && (ids.size() < 3 || selectable(uid,ids[2])) && (ids.size() < 4 || selectable(uid,ids[3]));
     }
     match /users/{uid}/memoryDetails/{mid} {
       allow get: if self(uid);
       allow list: if self(uid) && request.query.limit <= 25;
-      allow create, update: if self(uid) && validDetails(request.resource.data)
+      allow create, update: if self(uid) && validDetails(uid,mid,request.resource.data)
         && accompanies(uid,mid,request.resource.data.revision);
       allow update: if self(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pending'])
         && request.resource.data.pending == false
-        && resource.data.selectedJournalIds.toSet() == getAfter(personalRoute(mid)).data.customIds.toSet();
+        && refreshed(uid,mid,resource.data);
     }
     function changeMembership(mid, before, after) {
       let uid = before.authorId;
@@ -227,7 +251,6 @@ service cloud.firestore {
       return self(uid) && personalId(k) && route.authorId == uid && route.source == 'personal'
         && route.state == 'active' && details.pending && details.revision == route.revision
         && ((k in details.selectedJournalIds) == !removing) && ((k in route.customIds) == !removing)
-        && (!creating || getAfter(/databases/$(database)/documents/users/$(uid)/journals/$(k)).data.state == 'active')
         && (!(creating || removing) || (route.lastLinkJournalId == k
           && route.linkRevision == get(personalRoute(mid)).data.linkRevision + 1));
     }

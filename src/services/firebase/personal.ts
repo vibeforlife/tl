@@ -33,10 +33,13 @@ export const emptyExtras: Extras = {
 
 function fields(value: Extras = emptyExtras) {
   const { journals, mood, favourite, milestone, tags } = value;
-  return { selectedJournalIds: journals, mood, favourite, milestone, privateTags: tags };
+  const privateTags = [...new Set(tags.split(',').map(tag => tag.trim()).filter(Boolean))];
+  if (privateTags.length > 8) throw new Error('Choose up to eight private tags.');
+  return { selectedJournalIds: journals, mood, favourite, milestone, privateTags };
 }
 
 function same(a: unknown, b: unknown) {
+  // Compare persisted fields in a stable order, excluding server timestamps and revision metadata.
   const keys = ['ownerId','personId','displayName','latitude','longitude','name','mapboxPlaceId',
     'countrySource','countryCode','countryName','selectedJournalIds','mood','favourite','milestone','privateTags'];
   return JSON.stringify(a, keys) === JSON.stringify(b, keys);
@@ -168,7 +171,7 @@ export function personalJournal(db: Firestore, uid: string) {
     }
     const manual = body.get('manualCountry');
     const extra: Extras = details.exists() ? {
-      journals: details.get('selectedJournalIds'), mood: details.get('mood'), tags: details.get('privateTags'),
+      journals: details.get('selectedJournalIds'), mood: details.get('mood'), tags: details.get('privateTags').join(', '),
       favourite: details.get('favourite'), milestone: details.get('milestone'),
       peopleRefs: body.get('peopleRefs'), location: body.get('location'),
       manualCountry: manual ? { countryName: manual.countryName, countryCode: manual.countryCode } : null,

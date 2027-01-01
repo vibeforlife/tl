@@ -94,6 +94,10 @@ export async function verifyPersonal(suite) {
     const edit = {...edited,revision:3,linked:false,note:'Draft only'}
     const draftOp = randomUUID()
     const version = await store.writeDraft(edit,draftOp,0)
+    const secondSession = personalJournal(suite.authenticatedContext('alice').firestore(),'alice')
+    const opened = await secondSession.openEditor(id,false)
+    assert.deepEqual(opened.draft,{memory:edit,op:draftOp,version})
+    await assert.rejects(secondSession.writeDraft(edit,randomUUID(),0),/changed elsewhere/)
     await assertFails(bob.doc('users/alice/drafts/'+id).get())
     await assertFails(bob.collection('users/alice/drafts').limit(25).get())
     await assert.rejects(store.writeDraft(edit,draftOp,0),/changed elsewhere/)
@@ -101,6 +105,8 @@ export async function verifyPersonal(suite) {
     assert.equal((await store.draftPage()).drafts[0].memory.note,'Draft only')
     await store.writeDraft(edit,draftOp,version,true)
     assert.equal((await store.read(id)).note,'Changed')
+    await assert.rejects(secondSession.openEditor(id,true),/no longer available/)
+    assert.equal((await secondSession.openEditor(id,false)).memory.note,'Changed')
     stage = 'resume interrupted submission'
     const attempt = randomUUID()
     const fresh = {...input,id:randomUUID(),title:'',note:'Just a note'}

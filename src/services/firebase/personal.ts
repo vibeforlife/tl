@@ -1,7 +1,7 @@
 import {
-  collection, doc, getDocFromServer, getDocsFromServer, limit, orderBy, query, runTransaction,
+  collection, doc, getDocsFromServer, limit, orderBy, query, runTransaction,
   serverTimestamp, startAfter, where,
-  type Firestore, type QueryDocumentSnapshot,
+  type Firestore, type Transaction, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 
 export interface MemoryInput {
@@ -38,19 +38,21 @@ export function personalJournal(db: Firestore, uid: string) {
     });
   }
 
-  function read(id: string): Promise<PersonalMemory> {
+  async function readMemory(tx: Transaction, id: string): Promise<PersonalMemory> {
     const refs = paths(id);
-    return runTransaction(db, async tx => {
-      const [body, note, route] = await Promise.all([tx.get(refs.body), tx.get(refs.note), tx.get(refs.route)]);
-      if (!body.exists() || !note.exists() || !route.exists() ||
-          body.get('revision') !== route.get('revision') || body.get('revision') !== note.get('revision')) {
-        throw new Error('This memory is unavailable.');
-      }
-      return {
-        id, revision: body.get('revision'), title: body.get('title'), date: body.get('date'),
-        story: body.get('story'), linked: route.get('linkCount') === 1, note: note.get('text'),
-      };
-    });
+    const [body, note, route] = await Promise.all([tx.get(refs.body), tx.get(refs.note), tx.get(refs.route)]);
+    if (!body.exists() || !note.exists() || !route.exists() ||
+        body.get('revision') !== route.get('revision') || body.get('revision') !== note.get('revision')) {
+      throw new Error('This memory is unavailable.');
+    }
+    return {
+      id, revision: body.get('revision'), title: body.get('title'), date: body.get('date'),
+      story: body.get('story'), linked: route.get('linkCount') === 1, note: note.get('text'),
+    };
+  }
+
+  function read(id: string) {
+    return runTransaction(db, tx => readMemory(tx, id));
   }
 
   async function page(linked: boolean, cursor?: QueryDocumentSnapshot) {
@@ -80,9 +82,13 @@ export function personalJournal(db: Firestore, uid: string) {
     };
   }
 
-  async function findDraft(id: string) {
-    const snapshot = await getDocFromServer(doc(drafts, id));
-    return snapshot.exists() ? decodeDraft(snapshot) : null;
+  function openEditor(id: string, draftOnly: boolean) {
+    return runTransaction(db, async tx => {
+      const snapshot = await tx.get(doc(drafts, id));
+      if (snapshot.exists()) return { draft: decodeDraft(snapshot) };
+      if (draftOnly) throw new Error('Draft no longer available. Reopen Drafts.');
+      return { memory: await readMemory(tx, id) };
+    });
   }
 
   async function draftPage(cursor?: QueryDocumentSnapshot) {
@@ -168,5 +174,5 @@ export function personalJournal(db: Firestore, uid: string) {
     }
   }
 
-  return { initialize, read, page, save, findDraft, draftPage, writeDraft };
+  return { initialize, read, page, save, openEditor, draftPage, writeDraft };
 }

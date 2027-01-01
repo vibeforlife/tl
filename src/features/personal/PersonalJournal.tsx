@@ -152,15 +152,18 @@ function Timeline({ store, view, edit }: { store: Store; view: View; edit: (draf
   const [existing, setExisting] = useState<Draft | null>(null);
   const [checking, setChecking] = useState(false);
   const [editError, setEditError] = useState('');
+  const lifetime = useRef<AbortSignal | null>(null);
+
   async function open(memory: PersonalMemory) {
     setChecking(true);
     setEditError('');
     try {
-      const saved = await store.findDraft(memory.id);
-      if (saved && view !== 'drafts') setExisting(saved);
-      else if (saved) edit(saved);
-      else if (view === 'drafts') throw new Error('Draft no longer available. Reopen Drafts.');
-      else edit(start(await store.read(memory.id)));
+      const result = await store.openEditor(memory.id, view === 'drafts');
+      // A late lookup must never replace a new editor opened during navigation.
+      if (lifetime.current?.aborted) return;
+      if (!result.draft) edit(start(result.memory));
+      else if (view === 'drafts') edit(result.draft);
+      else setExisting(result.draft);
     } catch (reason) {
       setEditError(message(reason));
     } finally {
@@ -205,6 +208,7 @@ function Timeline({ store, view, edit }: { store: Store; view: View; edit: (draf
   }
   useEffect(() => {
     const controller = new AbortController();
+    lifetime.current = controller.signal;
     void load(controller.signal);
     return () => controller.abort();
     // Timeline is keyed by view and account. Pagination stays local to that instance.

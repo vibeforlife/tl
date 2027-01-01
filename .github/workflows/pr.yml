@@ -52,4 +52,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - run: npm ci
       - run: bash .github/scripts/test-rules.sh
+        env:
+          M2_SHOTS: ${{ runner.temp }}/journal-screens
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: journal-screens
+          path: ${{ runner.temp }}/journal-screens
+          if-no-files-found: error
+          retention-days: 7

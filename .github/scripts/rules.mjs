@@ -1,3 +1,4 @@
+import { verifyPersonal } from './personal.mjs'
 import assert from 'node:assert/strict'
 import { env, stdout } from 'node:process'
 import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing'
@@ -23,6 +24,7 @@ const read = (user, path) => user.firestore().doc(path).get({ source: 'server' }
 const file = user => user.storage().ref(photo).getMetadata()
 const list = user => user.firestore().collection(journey + '/entries').get({ source: 'server' })
 try {
+  await verifyPersonal(suite)
   const [owner, editor, viewer, outsider] = ['owner', 'editor', 'viewer', 'outsider']
     .map(uid => suite.authenticatedContext(uid))
   const anonymous = suite.unauthenticatedContext()

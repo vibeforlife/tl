@@ -143,6 +143,6 @@ export function App() {
   };
 
   if (isBrandSplashVisible || isAuthLoading) return <BrandSplash />;
-  if (user) return <JourneyShell user={user} />;
+  if (user) return <JourneyShell key={user.uid} user={user} />;
   return <main className="app-shell"><AuthForm mode={mode} onModeChange={(nextMode) => { setMode(nextMode); setError(null); }} onSubmit={handleAuthSubmit} isSubmitting={isSubmitting} error={error} /></main>;
 }

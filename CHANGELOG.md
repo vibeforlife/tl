@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Integrate M1 via #5. Add private Quick Memory, Journal and personal All Memories, online drafts, isolated notes, transactional saves and emulator/browser checks in #6.
 - Accept phased coexistence for M1 and propose the Memory contract, deletion safeguards, rollback sequence and private capture plan. Documentation only.
 - Record approved Journey deletion, Journal linking, ownership and sharing decisions for M1 discovery.
 - Close M0 via #4 and begin M1 architecture discovery. Authenticated acceptance remains open.

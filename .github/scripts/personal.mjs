@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { stdout } from 'node:process'
+import { serverTimestamp } from 'firebase/firestore'
+import { assertFails } from '@firebase/rules-unit-testing'
+import { personalJournal } from './personal.ts'
+
+export async function verifyPersonal(suite) {
+  let stage = 'initialize'
+  try {
+    const db = suite.authenticatedContext('alice').firestore()
+    const bob = suite.authenticatedContext('bob').firestore()
+    const store = personalJournal(db, 'alice')
+    const journal = 'users/alice/journals/personal'
+    const id = randomUUID()
+    const op = randomUUID()
+    const body = 'memories/' + id
+    const route = 'memoryRoutes/' + id
+    const link = journal + '/links/' + id
+    const note = 'users/alice/privateNotes/memory/items/' + id
+    const receipt = 'users/alice/operations/' + op
+    await Promise.all([store.initialize(), store.initialize()])
+    await assertFails(bob.doc(journal).get())
+    await assertFails(db.doc(journal).delete())
+    stage = 'atomic create and replay'
+    const input = { id, date: '2026-01-02', title: 'Snow', story: '', note: 'Synthetic', revision: 0, linked: true }
+    assert.equal(await store.save(input, op), 1)
+    assert.equal(await store.save(input, op), 1)
+    await assert.rejects(store.save({ ...input, note: 'New' }, op), /changed/)
+    await assertFails(store.save(input, randomUUID()))
+    stage = 'cross-account'
+    for (const path of [body, route, link, note, receipt]) {
+      await assertFails(bob.doc(path).get())
+      await assertFails(bob.doc(path).set({authorId:'bob'}))
+      await assertFails(db.doc(path).delete())
+    }
+    await assertFails(bob.collection('memories').where('authorId','==','alice').limit(25).get())
+    stage = 'forged writes'
+    const saved = (await db.doc(body).get()).data()
+    assert.equal('note' in saved, false)
+    for (const patch of [{authorId:'bob'}, {journeyId:'trip'}, {revision:3}, {story:'changed'}, {id:'fake'}]) {
+      await assertFails(db.doc(body).update(patch))
+    }
+    for (const patch of [{authorId:'bob'}, {source:'managed'}, {epoch:2}, {linkCount:0}, {state:'retired'}]) {
+      await assertFails(db.doc(route).update(patch))
+    }
+    await assertFails(db.doc(receipt).update({resultingRevision:2}))
+    await assertFails(db.doc(note).update({text:'silent'}))
+    await assertFails(db.doc(link).update({date:'2026-05-05'}))
+    stage = 'malformed atomic writes'
+    // Match a real five-document update, corrupt just one invariant per attempt.
+    const previousRoute = (await db.doc(route).get()).data()
+    const previousLink = (await db.doc(link).get()).data()
+    const previousNote = (await db.doc(note).get()).data()
+    for (const [target, patch] of [
+      [body, {authorId:'bob'}], [body, {journeyId:'trip'}], [body, {privateNote:'hidden'}],
+      [body, {revision:4}], [route, {linkCount:0}], [route, {linkRevision:0}],
+      [route, {authorId:'bob'}], ['transfer', {authorId:'bob'}], [route, {source:'managed'}], [route, {epoch:2}], [route, {lastOperationId:op}],
+      [link, {date:'2026-03-03'}], [link, {memoryId:randomUUID()}],
+      [note, {revision:1}], ['receipt', {resultingRevision:99}],
+      ['receipt', {memoryId:randomUUID()}], ['receipt', {requestFingerprint:'forged'}],
+      ['receipt', null], [route, null], [link, null], [note, null],
+    ]) {
+      const next = randomUUID()
+      const step = {revision:2,updatedAt:serverTimestamp()}
+      const batch = db.batch()
+      for (const [path, value] of [
+        [body, {...saved,...step,lastOperationId:next}],
+        [route, {...previousRoute,...step,linkRevision:2,lastOperationId:next}],
+        [link, {...previousLink,memoryRevision:2}],
+        [note, {...previousNote,...step}],
+        ['receipt', {action:'save',memoryId:id,epoch:1,resultingRevision:2,committedAt:serverTimestamp()}],
+      ]) {
+        if (path === target && !patch) continue
+        const ref = db.doc(path === 'receipt' ? 'users/alice/operations/'+next : path)
+        const transfer = target === 'transfer' && (path === route || path === body)
+        batch.set(ref, path === target || transfer ? {...value,...patch} : value)
+      }
+      await assertFails(batch.commit())
+    }
+    assert.equal((await store.read(id)).revision,1)
+    assert.equal((await db.doc(route).get()).data().authorId,'alice')
+    stage = 'date and timeline'
+    const edited = {...input, date:'2026-02-02', revision:1, note:'Changed'}
+    await store.save(edited, randomUUID())
+    await assert.rejects(store.save(edited, randomUUID()), /changed elsewhere/)
+    assert.deepEqual((await store.page(true)).items, [{...edited, revision:2}])
+    stage = 'unlink and all'
+    await store.save({...edited, revision:2, linked:false}, randomUUID())
+    assert.equal((await store.page(true)).items.length, 0)
+    assert.deepEqual((await store.page(false)).items, [{...edited, revision:3, linked:false}])
+    assert.equal((await personalJournal(bob,'bob').page(false)).items.length, 0)
+    stage = 'draft note isolation and cancel'
+    const edit = {...edited,revision:3,linked:false,note:'Draft only'}
+    const draftOp = randomUUID()
+    const version = await store.writeDraft(edit,draftOp,0)
+    const secondSession = personalJournal(suite.authenticatedContext('alice').firestore(),'alice')
+    const opened = await secondSession.openEditor(id,false)
+    assert.deepEqual(opened.draft,{memory:edit,op:draftOp,version})
+    await assert.rejects(secondSession.writeDraft(edit,randomUUID(),0),/changed elsewhere/)
+    await assertFails(bob.doc('users/alice/drafts/'+id).get())
+    await assertFails(bob.collection('users/alice/drafts').limit(25).get())
+    await assert.rejects(store.writeDraft(edit,draftOp,0),/changed elsewhere/)
+    assert.equal((await store.read(id)).note,'Changed')
+    assert.equal((await store.draftPage()).drafts[0].memory.note,'Draft only')
+    await store.writeDraft(edit,draftOp,version,true)
+    assert.equal((await store.read(id)).note,'Changed')
+    await assert.rejects(secondSession.openEditor(id,true),/no longer available/)
+    assert.equal((await secondSession.openEditor(id,false)).memory.note,'Changed')
+    stage = 'resume interrupted submission'
+    const attempt = randomUUID()
+    const fresh = {...input,id:randomUUID(),title:'',note:'Just a note'}
+    await store.writeDraft(fresh,attempt,0)
+    const resumed = (await personalJournal(db,'alice').draftPage()).drafts[0]
+    stage = "concurrent submit"
+    const submit = () => store.save(resumed.memory,resumed.op,resumed.version)
+    assert.deepEqual(await Promise.all([submit(),submit()]),[1,1])
+    assert.equal(await submit(),1)
+    assert.equal((await store.draftPage()).drafts.length,0)
+    assert.equal((await store.page(true)).items.length,1)
+    await assert.rejects(store.save({...fresh,id:randomUUID(),note:''},randomUUID()),/Add a title/)
+    stdout.write('Passed private Memory contract\n')
+  } catch (error) {
+    stdout.write('::error::Personal tests failed at ' + stage + ' ' + error.message.slice(0,1600).replaceAll('\n',' ') + '\n')
+    throw error
+  }
+}

@@ -39,6 +39,7 @@ export function JourneyHome({
   const [initialEntryId, setInitialEntryId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateJourneyOpen, setIsCreateJourneyOpen] = useState(() => readCreateJourneyPanelExpanded(user.uid));
+  const scrollToCreation = useRef(false);
   const createJourneySectionRef = useRef<HTMLElement | null>(null);
   const editingEntryDirtyRef = useRef(false);
 
@@ -98,7 +99,8 @@ export function JourneyHome({
   }, [isCreateJourneyOpen, user.uid]);
 
   useEffect(() => {
-    if (isCreateJourneyOpen) {
+    if (isCreateJourneyOpen && scrollToCreation.current) {
+      scrollToCreation.current = false;
       createJourneySectionRef.current?.scrollIntoView({
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
           ? 'auto'
@@ -139,6 +141,7 @@ export function JourneyHome({
 
   const openCreateJourney = () => {
     if (!isCreateJourneyOpen) {
+      scrollToCreation.current = true;
       setIsCreateJourneyOpen(true);
       return;
     }

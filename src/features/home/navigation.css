@@ -1,3 +1,4 @@
+.journey-shell { overflow-x: clip; }
 .journey-shell .topbar {
   position: sticky;
   top: 0;
@@ -77,4 +78,27 @@
 }
 @media (max-width: 374px) {
   .journey-shell .topbar__wordmark { display: none; }
+}
+.journey-shell .home-overview { padding-top: 26px; }
+.home-overview .td-journeys { padding: 28px 0 40px; }
+.home-overview .td-heading-row--journeys h2 { font-size: clamp(1.85rem, 3vw, 3.3rem); }
+.home-overview .td-journey-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.home-overview .td-journey-grid .td-journey-card { grid-column: auto; min-height: 225px; }
+.home-overview .td-journey-card__content strong { font-size: 1.7rem; }
+.home-overview .td-journey-card__content { padding: 20px; }
+.home-overview .td-journey-card__arrow { font-family: system-ui, sans-serif; }
+@media (max-width: 680px) {
+  .home-overview .td-journey-grid, .home-overview .library-grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 85%;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: 4px;
+  }
+  .home-overview .td-journey-grid .td-journey-card { min-height: 172px; }
+  .home-overview .td-journey-grid button, .home-overview .library-grid button { scroll-snap-align: start; }
+  .home-overview :is(.td-journey-grid, .library-grid):has(> button:only-child) { grid-auto-columns: 100%; }
+  .home-overview .td-heading-row--journeys { gap: 10px; margin-bottom: 12px; }
+  .home-overview .td-journeys { padding: 22px 0 28px; }
 }

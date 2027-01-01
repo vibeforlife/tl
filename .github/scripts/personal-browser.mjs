@@ -75,10 +75,11 @@ try {
       await nav.locator('[aria-current="page"]').filter({hasText:name}).waitFor()
     }
     async function homeShot(name) {
-      await page.evaluate(()=>window.scrollTo(0,0))
+      await page.evaluate(()=>globalThis.scrollTo(0,0))
       await page.evaluate(()=>globalThis.document.fonts.ready)
       await page.waitForFunction(()=>globalThis.document.querySelectorAll('.library [role=status]').length===0)
-      assert.ok(await nav.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+      assert.ok(await nav.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'navigation overflows')
+      assert.ok(await page.evaluate(()=>globalThis.document.body.scrollWidth<=globalThis.innerWidth+1),'page overflows')
       assert.ok(await button('＋ Quick Memory').isVisible())
       await page.screenshot({path:env.M2_SHOTS+'/'+width+'-'+name+'.png',animations:'disabled'})
     }
@@ -99,6 +100,7 @@ try {
       await form.getByLabel('Date *',{exact:true}).fill('2026-03-02')
       await form.getByLabel('Story *',{exact:true}).fill('Boats in the harbour.')
       await form.getByRole('button',{name:'Save Memory'}).click()
+      stage = width + ' journey search'
       await label('Search memories').fill('Wharf')
       await page.getByText('Wharf at dawn',{exact:true}).first().waitFor()
       await button('Export PDF').waitFor()
@@ -111,6 +113,7 @@ try {
       await button('← Back to journeys').click()
       await go('Home')
       await page.getByText(name,{exact:true}).first().waitFor()
+      stage = width + ' travel count'
       await page.locator('.td-insight').filter({hasText:'Memories across your Journeys'}).locator('strong').filter({hasText:/^1$/}).waitFor()
     }
     stage = width + ' registration'
@@ -271,10 +274,13 @@ try {
     assert.equal(await page.locator('.library-memory').count(),2)
     assert.equal(await page.getByText('Remember the blue notebook.').count(),0)
     await homeShot('journal-only')
-    await destination('Journals').focus()
+    stage = width + ' keyboard navigation'
+    await destination('Journeys').focus()
+    await page.keyboard.press('Tab')
     assert.ok(await destination('Journals').evaluate(el=>el.matches(':focus-visible')))
     await page.keyboard.press('Enter')
     await label('Search Journals').waitFor()
+    stage = width + ' journal persistence'
     await page.reload()
     await label('Search Journals').waitFor()
     await button('Open Journal Personal Journal').click()

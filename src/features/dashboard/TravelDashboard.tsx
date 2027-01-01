@@ -121,7 +121,7 @@ export function TravelDashboard({
   }, [selectedDashboardPersonKey]);
 
   return (
-    <main className="travel-dashboard">
+    <main className={journeysOnly ? "travel-dashboard" : "travel-dashboard home-overview"}>
       <div className="td-dashboard-actions">
         <button className="td-create-journey-trigger" type="button" onClick={onCreateJourney}>
           <span aria-hidden="true">＋</span> Create a Journey

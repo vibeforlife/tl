@@ -58,3 +58,12 @@ body:has(.pj[open]) { overflow: hidden; }
   .pj nav button { padding: 0 8px; }
   .pj-buttons .primary-button { width: 100%; }
 }
+.pj summary { cursor: pointer; color: #65d8ce; font-size: .88rem; padding: 6px 0; }
+.pj .pj-stack { display: grid; gap: 14px; padding: 14px 0; }
+.pj select { width: 100%; min-width: 0; background: #04131d; border: 1px solid #355059; border-radius: 10px; padding: 10px; color: inherit; font: inherit; min-height: 44px; }
+.pj .pj-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 18px; border-left: 4px solid; padding-left: 14px; }
+.pj-picker select { flex: 1 1 200px; }
+.pj-picker small { flex-basis: 100%; }
+.pj .pj-meta { display: block; color: #d8b65c; }
+.pj input[type=color] { height: 48px; padding: 4px; }
+.pj h2, .pj small { overflow-wrap: anywhere; }

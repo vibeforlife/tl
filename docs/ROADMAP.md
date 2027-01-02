@@ -1,6 +1,6 @@
 # Roadmap
 
-M0 closed. [M1 contract](DATA_MODEL.md) accepted and integrated. M2.1 and M2.2 integrated via #6. M2.3 integrated via #7. M3 integrated via #8. M4 integrated via #9. M5 in review. No blocking product decision remains for the private slice. No production work is authorized.
+M0 closed. [M1 contract](DATA_MODEL.md) accepted and integrated. M2.1 and M2.2 integrated via #6. M2.3 integrated via #7. M3 integrated via #8. M4 integrated via #9. M5 integrated via #10. No blocking product decision remains for the private slice. No production work is authorized.
 
 ## Shortest path to Personal Journals and Quick Memory
 

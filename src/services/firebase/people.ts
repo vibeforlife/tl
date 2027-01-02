@@ -1,3 +1,4 @@
+import { serverPages } from './pages';
 import {
   collection,
   doc,
@@ -18,13 +19,10 @@ import type { Person } from '../../types/domain';
 export const listMyPeople = async (userId: string): Promise<Person[]> => {
   if (!userId) throw new Error('A signed-in user is required.');
 
-  const snapshot = await getDocs(collection(db, 'users', userId, 'people'));
-
-  return snapshot.docs
-    .map((item) => ({
-      id: item.id,
-      ...(item.data() as Omit<Person, 'id'>),
-    }))
+  const rows = await serverPages(collection(db, 'users', userId, 'people'), item => ({
+    ...(item.data() as Omit<Person, 'id'>), id: item.id,
+  }));
+  return rows
     .filter((person) => person.ownerId === userId)
     .sort((a, b) => a.name.localeCompare(b.name));
 };

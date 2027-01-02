@@ -1,3 +1,9 @@
+# M4 Discovery
+
+Run the PR workflow on the candidate. Local application regression includes five Discovery tests for canonical versus full-path identity, combined filters, manual country precedence, optional fields, note exclusion and sort order. The authenticated SDK suite traverses over 25 bodies and Journal links and checks cancellation and cross-account denial. The authenticated browser script exercises all views at 1440×940 and 390×844, combined filters, global entity searches, a delayed response across logout and account switching. See the workflow's journal-screens artifact. External access is blocked and no real Mapbox tiles are requested. Live map rendering requires separate authorized verification.
+
+Server reads use 25-document snapshot cursors and up to four parallel Journey streams. Search is local substring matching after pagination completes. Read cost and memory scale with the authorized library. No persisted search cache or new index. Verify the existing M3 Journal index before rollout. Private photos and managed Journey/Journal links remain gated. Albums show existing travel photos only. Both requires actual dual membership. Unlinked personal bodies remain in the Journal source family.
+
 # M3 Navigation and Home
 
 Use the same isolated workflow as M2. The Home unit tests check UID-scoped section restoration, title-only search and canonical versus legacy identity. The SDK suite checks author ownership, active Journals, bounded previews and exclusion of note text. The authenticated browser suite covers Journal-only, mixed and travel-only Home, keyboard navigation, Journey creation and capture, search, reload and Back, sign-out, second-account privacy and travel counts. See journal-screens for desktop and mobile viewport captures.

@@ -80,7 +80,10 @@ export function TravelDashboard({
   const [showAllCountries, setShowAllCountries] = useState(false);
   const [showAllJourneys, setShowAllJourneys] = useState(false);
   const visibleCountries = showAllCountries ? countryVisits : countryVisits.slice(0, 5);
-  const visibleJourneys = journeysOnly || showAllJourneys ? recentJourneys : recentJourneys.slice(0, 5);
+  const [query, search] = useState('');
+  const visibleJourneys = journeysOnly ? recentJourneys.filter(j =>
+    [j.name,j.place].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()))) :
+    showAllJourneys ? recentJourneys : recentJourneys.slice(0, 5);
   const selectedCountry = countryVisits.find((country) => country.code === selectedCountryCode) ?? null;
   const unassignedEntries = useMemo(() => entries.filter((entry) => !isEntryCountryAssigned(entry)), [entries]);
   const [showUnassigned, setShowUnassigned] = useState(false);
@@ -141,6 +144,9 @@ export function TravelDashboard({
           <span className="td-journey-count">{isLoading ? 'Loading…' : `${coreStats.journeyCount} ${coreStats.journeyCount === 1 ? 'journey' : 'journeys'}`}</span>
         </div>
 
+        {journeysOnly && <input type="search" className="discover-search" aria-label="Search Journeys"
+          placeholder="Search Journeys…" value={query} onChange={e => search(e.target.value)} />}
+        {journeysOnly && journeys.length > 0 && !visibleJourneys.length && <p>No matching Journeys.</p>}
         {isLoading ? (
           <p className="td-status" aria-live="polite">Gathering your stories…</p>
         ) : journeys.length === 0 ? (

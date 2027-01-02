@@ -1,9 +1,9 @@
+import { serverPages } from './pages';
 import {
   addDoc,
   collection,
   deleteDoc,
   doc,
-  getDocs,
   orderBy,
   query,
   serverTimestamp,
@@ -222,11 +222,7 @@ export const createEntry = async (
 export const listJourneyEntries = async (journeyId: string): Promise<Entry[]> => {
   const entriesRef = collection(db, 'journeys', journeyId, 'entries');
 
-  const snapshot = await getDocs(
-    query(entriesRef, orderBy('date', 'desc')),
-  );
-
-  return snapshot.docs.map((entryDoc) =>
+  return serverPages(query(entriesRef, orderBy('date', 'desc')), (entryDoc) =>
     mapEntry(entryDoc.id, journeyId, entryDoc.data()),
   );
 };

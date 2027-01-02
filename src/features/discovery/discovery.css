@@ -1,0 +1,26 @@
+.discover, .discover-filters, .discover-global { min-width: 0; margin-block: 1rem; color: #e1f0f1; }
+.discover-global { width: min(1120px,94%); margin-inline:auto; }
+.discover-global summary, .discover-filters summary { cursor:pointer; color:#70ded1; font-weight:600; padding:.45rem 0; }
+.discover-bar { display:flex; flex-wrap:wrap; gap:.45rem; margin-block:.8rem; }
+.discover-bar input { flex: 1 1 12rem; min-width:0; }
+.discover-bar :is(button,input,select), .discover-calendar select, .discover-fields input[type=date], .discover-global input, .discover-search {
+  color:#e1f0f1; background:#102e41; border:1px solid #39606b; padding:.65rem; border-radius:.7rem; max-width:100%; min-height:42px; font:inherit; color-scheme:dark;
+}
+.discover-bar button[aria-pressed=true], .discover-calendar button { color:#062638; background:#79dfcf; }
+.discover-fields { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); }
+.discover-fields fieldset { min-width:0; border:1px solid #39606b; border-radius:12px; max-height:12rem; overflow:auto; }
+.discover-fields label { display:flex; gap:.4rem; align-items:center; overflow-wrap:anywhere; min-height:34px; }
+.discover-fields input[type=checkbox] { width:18px; height:18px; flex:none; accent-color:#69c9bd; }
+.discover-fields > label { display:grid; align-content:start; }
+.discover-calendar > div { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; margin-top:1rem; }
+.discover-calendar :is(strong,time) { color:#ebca86; font-size:.85rem; }
+.discover-calendar > div > div { background:#143246; min-height:4rem; padding:3px; border-radius:5px; }
+.discover-calendar button { display:block; width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; border:none; border-radius:5px; padding:8px 2px; margin-top:3px; }
+.discover img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:10px; }
+.discover .journey-map__canvas { height: min(52vh,480px); }
+.discover .journey-map { position:relative; }
+.discover-global .library-grid { margin-top:1rem; }
+.journey-detail .entry-view-switcher { flex-wrap:wrap; max-width:100%; }
+.entry-display-area--calendar > :not(.discover-calendar) { display:none !important; }
+.library .discover-fields input[type=checkbox] { min-height:0; margin:0; padding:0; }
+.library .discover-fields input[type=date] { min-width:0; margin:0; }

@@ -1,3 +1,8 @@
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../../services/firebase/firestore';
+import { Library } from '../discovery/Library';
+import { defaults } from '../discovery/model';
+import { inGroups } from '../../services/firebase/pages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { Entry, Journey } from '../../types/domain';
@@ -28,6 +33,9 @@ export function JourneyHome({
   request?: { name: Destination | 'Quick' };
   onSection: (name: Destination) => void;
 }) {
+  const [settings, update] = useState(defaults);
+  const [global, showGlobal] = useState(false);
+  const generation = useRef(0);
   const [section, setSection] = useState<Destination>(() => lastSection(user.uid));
   const [target, open] = useState<JournalTarget | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -50,21 +58,21 @@ export function JourneyHome({
   const hasRestoredNavigationRef = useRef(false);
 
   const refreshEntries = useCallback(async () => {
-    const entryGroups = await Promise.all(
-      journeys.map((journey) => listJourneyEntries(journey.id)),
-    );
+    const current = ++generation.current;
+    const entryGroups = await inGroups(journeys, journey => listJourneyEntries(journey.id));
+    if (generation.current !== current) return;
     setEntries(entryGroups.flat());
   }, [journeys]);
 
   const loadJourneys = useCallback(async () => {
+    const current = ++generation.current;
     setIsLoading(true);
     setError(null);
 
     try {
       const nextJourneys = await listMyJourneys(user.uid);
-      const entryGroups = await Promise.all(
-        nextJourneys.map((journey) => listJourneyEntries(journey.id)),
-      );
+      const entryGroups = await inGroups(nextJourneys, journey => listJourneyEntries(journey.id));
+      if (generation.current !== current) return;
       setJourneys(nextJourneys);
       setEntries(entryGroups.flat());
 
@@ -85,11 +93,40 @@ export function JourneyHome({
         }
       }
     } catch {
+      if (generation.current !== current) return;
+      setJourneys([]);
+      setEntries([]);
       setError('We could not load your travel dashboard. Please try again.');
     } finally {
-      setIsLoading(false);
+      if (generation.current === current) setIsLoading(false);
     }
   }, [user.uid]);
+
+  // The private Journey index is only a hint. Invalidate loaded results if
+  // the server withdraws a grant while the account remains open.
+  useEffect(() => {
+    let active = true;
+    const subscriptions = journeys.map(({ id }) => {
+      const revoke = () => {
+        if (!active) return;
+        generation.current++;
+        setIsLoading(false);
+        setJourneys(old => old.filter(j => j.id !== id));
+        setEntries(old => old.filter(e => e.journeyId !== id));
+        setSelectedJourneyId(old => old === id ? null : old);
+        update(defaults);
+        setError('Journey access changed. Refresh to check access.');
+      };
+      return onSnapshot(doc(db, 'journeys', id, 'members', user.uid), snapshot => {
+        if (snapshot.metadata.fromCache) return;
+        if (snapshot.get('uid') !== user.uid || !['owner','editor','viewer'].includes(snapshot.get('role'))) revoke();
+      }, revoke);
+    });
+    return () => {
+      active = false;
+      subscriptions.forEach(stop => stop());
+    };
+  }, [journeys, user.uid]);
 
   useEffect(() => {
     void loadJourneys();
@@ -118,6 +155,7 @@ export function JourneyHome({
   useEffect(() => {
     if (!request || handled.current === request) return;
     handled.current = request;
+    showGlobal(false);
     if (request.name === 'Quick') {
       open({ quick: true });
       return;
@@ -213,8 +251,10 @@ export function JourneyHome({
         <div className="td-dashboard-actions">
           <button className="td-create-journey-trigger" onClick={() => open({ create: true })}>＋ Create a Journal</button>
         </div>
-        <Collection key={section + refresh} uid={user.uid} kind={section === 'Journals' ? 'journals' : 'memories'}
-          term={search} onSearch={setSearch} entries={entries} journeys={journeys} openEntry={openMemoryFromPeople} open={open} />
+        {section === 'Journals' ? <Collection key={refresh} uid={user.uid} kind="journals"
+          term={search} onSearch={setSearch} open={open} /> :
+          isLoading ? <p>Loading Journeys…</p> : <Library key={refresh} uid={user.uid} {...{entries, journeys, open, settings, update}}
+            openEntry={openMemoryFromPeople} />}
         {section === 'All Memories' && error && <p role="alert">{error}</p>}
       </main>;
     }
@@ -293,6 +333,20 @@ export function JourneyHome({
   }
 
   return <>
+    {!selectedJourneyId && !isPeopleDirectoryOpen && <details className="discover-global" open={global}
+      onToggle={event => showGlobal(event.currentTarget.open)}>
+      <summary>Search Travel Lore</summary>
+      {global && !isLoading && <Library key={refresh} uid={user.uid} {...{entries, journeys, open}}
+        openEntry={openMemoryFromPeople} global={{
+          journey: id => {
+            setInitialEntryId(null);
+            setSelectedEntryViewMode('cards');
+            saveJourneyNavigationState(user.uid, {page:'journey', journeyId:id, entryViewMode:'cards'});
+            setSelectedJourneyId(id);
+          },
+          person: key => { setSelectedPersonKey(key); setIsPeopleDirectoryOpen(true); },
+        }} />}
+    </details>}
     {content()}
     {target && <JournalDialog uid={user.uid} target={target} close={() => {
       open(null);

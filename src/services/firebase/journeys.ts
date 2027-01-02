@@ -1,9 +1,10 @@
+import { serverPages, inGroups } from './pages';
 import {
   deleteField,
   collection,
   deleteDoc,
   doc,
-  getDoc,
+  getDocFromServer,
   getDocs,
   orderBy,
   query,
@@ -124,14 +125,18 @@ export const clearJourneyAnchorPhoto = async (
 
 export const listMyJourneys = async (userId: string): Promise<Journey[]> => {
   const indexRef = collection(db, 'users', userId, 'journeys');
-  const snapshot = await getDocs(query(indexRef, orderBy('joinedAt', 'desc')));
-
-  const journeys = await Promise.all(
-    snapshot.docs.map(async (membershipDoc) => {
-      const journeySnapshot = await getDoc(doc(db, 'journeys', membershipDoc.id));
-      return journeySnapshot.exists() ? mapJourney(journeySnapshot.id, journeySnapshot.data()) : null;
-    }),
-  );
+  const ids = await serverPages(query(indexRef, orderBy('joinedAt', 'desc')), item => item.id);
+  const journeys = await inGroups(ids, async id => {
+    try {
+      const member = await getJourneyMember(id, userId);
+      if (member?.uid !== userId || !['owner', 'editor', 'viewer'].includes(member.role)) return null;
+      const snapshot = await getDocFromServer(doc(db, 'journeys', id));
+      return snapshot.exists() ? mapJourney(id, snapshot.data()) : null;
+    } catch (error) {
+      if ((error as { code?: string }).code === 'permission-denied') return null;
+      throw error;
+    }
+  });
 
   return journeys.filter((journey): journey is Journey => journey !== null);
 };
@@ -140,7 +145,7 @@ export const getJourneyMember = async (
   journeyId: string,
   userId: string,
 ): Promise<JourneyMember | null> => {
-  const memberSnapshot = await getDoc(
+  const memberSnapshot = await getDocFromServer(
     doc(db, 'journeys', journeyId, 'members', userId),
   );
 

@@ -54,6 +54,7 @@ export interface MemoryInput {
   linked: boolean;
 }
 export interface PersonalMemory extends MemoryInput {
+  edited?: number;
   id: string;
   revision: number;
 }
@@ -193,27 +194,28 @@ export function personalJournal(db: Firestore, uid: string) {
     });
   }
 
-  async function readMemory(tx: Transaction, id: string): Promise<PersonalMemory> {
+  async function readMemory(tx: Transaction, id: string, discover = false): Promise<PersonalMemory> {
     const refs = paths(id);
     const [body, note, route, details] = await Promise.all([
-      tx.get(refs.body), tx.get(refs.note), tx.get(refs.route), tx.get(refs.details),
+      tx.get(refs.body), discover ? undefined : tx.get(refs.note), tx.get(refs.route), tx.get(refs.details),
     ]);
-    if (!body.exists() || !note.exists() || !route.exists() ||
-        body.get('revision') !== route.get('revision') || body.get('revision') !== note.get('revision') ||
+    if (!body.exists() || (!discover && !note?.exists()) || !route.exists() ||
+        body.get('revision') !== route.get('revision') || (note && body.get('revision') !== note.get('revision')) ||
         (details.exists() && details.get('revision') !== body.get('revision'))) {
       throw new InconsistentMemory('This memory is unavailable.');
     }
     const manual = body.get('manualCountry');
     const extra: Extras = details.exists() ? {
-      journals: details.get('selectedJournalIds'), mood: details.get('mood'), tags: details.get('privateTags').join(', '),
+      journals: details.get('selectedJournalIds'), mood: details.get('mood'), tags: (details.get('privateTags') ?? []).join(', '),
       favourite: details.get('favourite'), milestone: details.get('milestone'),
-      peopleRefs: body.get('peopleRefs'), location: body.get('location'),
+      peopleRefs: body.get('peopleRefs') ?? [], location: body.get('location'),
       manualCountry: manual ? { countryName: manual.countryName, countryCode: manual.countryCode } : null,
     } : emptyExtras;
     return {
       ...(JSON.stringify(extra) === JSON.stringify(emptyExtras) ? {} : { extra }),
       id, revision: body.get('revision'), title: body.get('title'), date: body.get('date'),
-      story: body.get('story'), linked: route.get('linkCount') > (route.get('customIds') ?? []).length, note: note.get('text'),
+      story: body.get('story'), linked: route.get('linkCount') > (route.get('customIds') ?? []).length, note: note?.get('text') ?? '',
+      ...(discover ? { edited: body.get('updatedAt')?.toMillis() ?? 0 } : {}),
     };
   }
 
@@ -240,12 +242,12 @@ export function personalJournal(db: Firestore, uid: string) {
     return { items, cursor: result.size === count ? result.docs[count - 1] : undefined };
   }
 
-  async function page(linked: boolean | string, cursor?: QueryDocumentSnapshot) {
+  async function page(linked: boolean | string, cursor?: QueryDocumentSnapshot, discover = false) {
     const source = typeof linked === 'string' ? collection(user, 'journals', linked, 'links') : linked ? links : ownMemories();
     const result = await getDocsFromServer(query(source, orderBy('date', 'desc'),
       ...(cursor ? [startAfter(cursor)] : []), limit(25)));
     const rows = await Promise.all(result.docs.map(async snapshot => {
-      const memory = await read(snapshot.id).catch(error => {
+      const memory = await runTransaction(db, tx => readMemory(tx, snapshot.id, discover)).catch(error => {
         if (error instanceof InconsistentMemory) return null;
         throw error;
       });
@@ -257,6 +259,21 @@ export function personalJournal(db: Firestore, uid: string) {
     }));
     const items = rows.filter(row => row !== null);
     return { items, incomplete: items.length !== rows.length, cursor: result.size === 25 ? result.docs[24] : undefined };
+  }
+
+  async function discovery(linked: boolean | string, signal: AbortSignal) {
+    const items = new Map<string, PersonalMemory>();
+    let cursor: QueryDocumentSnapshot | undefined;
+    let incomplete = false;
+    do {
+      signal.throwIfAborted();
+      const batch = await page(linked, cursor, true);
+      incomplete ||= batch.incomplete;
+      for (const memory of batch.items) items.set(memory.id, memory);
+      cursor = batch.cursor;
+    } while (cursor);
+    signal.throwIfAborted();
+    return { items: [...items.values()], incomplete };
   }
 
   const drafts = collection(user, 'drafts');
@@ -379,5 +396,5 @@ export function personalJournal(db: Firestore, uid: string) {
     return revision;
   }
 
-  return { initialize, previews, repair, journals, putJournal, read, page, save, openEditor, draftPage, writeDraft };
+  return { initialize, discovery, previews, repair, journals, putJournal, read, page, save, openEditor, draftPage, writeDraft };
 }

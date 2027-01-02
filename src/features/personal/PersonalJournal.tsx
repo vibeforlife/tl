@@ -1,3 +1,5 @@
+import { Discovery } from '../discovery/Discovery';
+import { personalRow } from '../discovery/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../../services/firebase/firestore';
@@ -154,7 +156,7 @@ function Editor({ uid, books, store, draft, finish, setExit }: {
   </form>;
 }
 
-function Timeline({ store, view, book, edit, focusId }: { focusId?: string; book: string; store: Store; view: View; edit: (draft: Draft) => void }) {
+function Timeline({ store, view, book, books, edit, focusId }: { books: Journal[]; focusId?: string; book: string; store: Store; view: View; edit: (draft: Draft) => void }) {
   const [entries, setEntries] = useState<Array<{ memory: PersonalMemory }>>([]);
   const [existing, setExisting] = useState<Draft | null>(null);
   const [checking, setChecking] = useState(false);
@@ -199,7 +201,7 @@ function Timeline({ store, view, book, edit, focusId }: { focusId?: string; book
   const [incomplete, setIncomplete] = useState(false);
   const cursor = useRef<Awaited<ReturnType<Store['page']>>['cursor']>(undefined);
 
-  async function load(signal?: AbortSignal) {
+  async function load(signal = lifetime.current!) {
     setLoading(true);
     setError('');
     try {
@@ -217,10 +219,10 @@ function Timeline({ store, view, book, edit, focusId }: { focusId?: string; book
         if (view === 'journal' && book !== 'personal') await recovery;
       }
       const result = view === 'drafts' ? await store.draftPage(cursor.current)
-        : await store.page(view === 'journal' ? source : false, cursor.current);
+        : await store.discovery(view === 'journal' ? source : false, signal);
       if (signal?.aborted) return;
       if ('incomplete' in result && result.incomplete) setIncomplete(true);
-      cursor.current = result.cursor;
+      cursor.current = 'cursor' in result ? result.cursor : undefined;
       const more = 'drafts' in result ? result.drafts : result.items.map(memory => ({ memory }));
       setEntries(old => [...new Map([...old, ...more].map(item => [item.memory.id, item])).values()]);
     } catch (reason) {
@@ -238,9 +240,29 @@ function Timeline({ store, view, book, edit, focusId }: { focusId?: string; book
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const byId = new Map(entries.map(({memory}) => [memory.id,memory]));
+  function article(m: PersonalMemory) {
+    const day = new Date(m.date + 'T12:00:00');
+    return <article key={m.id}>
+      <time dateTime={m.date}>{day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</time>
+      <div>
+        <h3>{m.title || (m.note && (focusId || view === 'drafts') ? 'Private Note' : 'Untitled Memory')}</h3>
+        {m.story && <p>{m.story}</p>}
+        {m.extra && <small className="pj-meta">{[
+          m.extra.favourite && '★ Favourite', m.extra.milestone && 'Milestone',
+          m.extra.mood && 'Mood ' + m.extra.mood + '/5', m.extra.tags,
+          ...m.extra.peopleRefs.map(p => p.displayName), m.extra.location?.name,
+          m.extra.manualCountry?.countryName || m.extra.location?.countryName,
+        ].filter(Boolean).join(' · ')}</small>}
+        {m.note && <small>{view === 'drafts' ? 'Draft Private Note' : 'Private Note'} · Only you</small>}
+      </div>
+      <button className="text-button" disabled={checking || loading || !!existing} onClick={() => void open(m)}>{view === 'drafts' ? 'Resume' : 'Edit'}</button>
+    </article>;
+  }
+
   return <>
     <p className="pj-sub">{focusId ? 'Only you can see this Memory.' : view === 'drafts' ? 'Resume an unfinished Memory or edit.' :
-      view === 'all' ? 'All your personal Memories, including those outside the Journal.' : 'Your private timeline · Newest first'}</p>
+      view === 'all' ? 'All your personal Memories, including those outside the Journal.' : 'Your private timeline'}</p>
     {(pendingLinks || incomplete) && <p role="status">Some Journal links still need recovery.{' '}
       <button className="text-button" disabled={loading || checking} onClick={() => {
         cursor.current = undefined;
@@ -258,27 +280,9 @@ function Timeline({ store, view, book, edit, focusId }: { focusId?: string; book
         <button className="primary-button" disabled={checking} onClick={() => edit(existing)}>Resume</button>
       </div>
     </section>}
-    <div className="pj-list">
-      {entries.map(item => {
-        const m = item.memory;
-        const day = new Date(m.date + 'T12:00:00');
-        return <article key={m.id}>
-          <time dateTime={m.date}>{day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</time>
-          <div>
-            <h3>{m.title || (m.story ? 'Untitled Memory' : 'Private Note')}</h3>
-            {m.story && <p>{m.story}</p>}
-            {m.extra && <small className="pj-meta">{[
-              m.extra.favourite && '★ Favourite', m.extra.milestone && 'Milestone',
-              m.extra.mood && 'Mood ' + m.extra.mood + '/5', m.extra.tags,
-              ...m.extra.peopleRefs.map(p => p.displayName), m.extra.location?.name,
-              m.extra.location?.countryName || m.extra.manualCountry?.countryName,
-            ].filter(Boolean).join(' · ')}</small>}
-            {m.note && <small>{view === 'drafts' ? 'Draft Private Note' : 'Private Note'} · Only you</small>}
-          </div>
-          <button className="text-button" disabled={checking || loading || !!existing} onClick={() => void open(m)}>{view === 'drafts' ? 'Resume' : 'Edit'}</button>
-        </article>;
-      })}
-    </div>
+    {focusId || view === 'drafts' ? <div className="pj-list">{entries.map(({memory}) => article(memory))}</div> :
+      !!entries.length && <Discovery rows={entries.map(({memory}) => personalRow(memory))} books={books}
+        title="Journal Memories" open={row => void open(byId.get(row.id)!)} render={row => article(byId.get(row.id)!)} />}
     {loading ? <p role="status">Opening…</p> : error ?
       <p role="alert">{error} <button className="text-button" onClick={() => void load()}>Retry</button></p> :
       !entries.length && !cursor.current && !incomplete ? <p className="pj-empty">{view === 'drafts' ? 'No drafts to resume.' : 'Your next Memory starts here.'}</p> :
@@ -349,7 +353,7 @@ export function JournalDialog({ uid, target, close }: { uid: string; target: Jou
             }
             setDraft(fresh);
           }}>＋ Quick Memory</button>
-          <Timeline focusId={focusId} book={selected} key={view + selected + focusId} store={store} view={view} edit={setDraft} />
+          <Timeline books={books} focusId={focusId} book={selected} key={view + selected + focusId} store={store} view={view} edit={setDraft} />
         </>}
   </dialog>, document.body);
 }

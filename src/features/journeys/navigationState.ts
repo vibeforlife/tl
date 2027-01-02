@@ -1,4 +1,4 @@
-export type EntryViewMode = 'cards' | 'album' | 'map';
+export type EntryViewMode = 'cards' | 'calendar' | 'album' | 'map';
 
 export type JourneyNavigationState =
   | { page: 'home' }
@@ -20,7 +20,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
 const isEntryViewMode = (value: unknown): value is EntryViewMode =>
-  value === 'cards' || value === 'album' || value === 'map';
+  value === 'cards' || value === 'calendar' || value === 'album' || value === 'map';
 
 const getBrowserStorage = (): StorageLike | null => {
   if (typeof window === 'undefined') return null;

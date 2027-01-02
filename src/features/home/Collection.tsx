@@ -32,7 +32,16 @@ export function Collection({ uid, kind, recent, open, term = '', onSearch, journ
     let active = true;
     setLoading(true);
     setFailed(false);
-    void store.previews(kind, recent ? 3 : 25, cursor).then(result => {
+    async function load() {
+      const result = await store.previews(kind, recent ? 3 : 25, cursor);
+      while (active && !recent && result.cursor) {
+        const page = await store.previews(kind, 25, result.cursor);
+        result.items.push(...page.items);
+        result.cursor = page.cursor;
+      }
+      return result;
+    }
+    void load().then(result => {
       if (!active) return;
       setItems(old => cursor ? [...old, ...result.items] : result.items);
       setNext(result.cursor);
@@ -55,7 +64,7 @@ export function Collection({ uid, kind, recent, open, term = '', onSearch, journ
       </div>
       {books && <button className="text-button" onClick={() => open({ book: 'personal' })}>Personal Journal</button>}
     </div>
-    {!recent && <input type="search" aria-label={'Search ' + title} placeholder="Search loaded titles…"
+    {!recent && <input type="search" aria-label={'Search ' + title} placeholder="Search titles…"
       value={term} onChange={e => onSearch?.(e.target.value)} />}
     <div className="library-grid">
       {journals.map(book => <button className="library-book" key={book.id}

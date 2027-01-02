@@ -270,6 +270,18 @@ export async function verifyPersonal(suite) {
       assert.deepEqual(published.customIds,[second.id])
       assert.equal((await db.doc('users/alice/journals/'+second.id+'/links/'+key).get()).data().memoryRevision,1)
     }
+    stage = 'Discovery follows server cursors and excludes notes'
+    const signal = new globalThis.AbortController().signal
+    const all = await store.discovery(false,signal)
+    assert.ok(all.items.length > 25)
+    assert.ok(ids.every(key=>all.items.some(item=>item.id===key)))
+    assert.ok(all.items.every(item=>!item.note))
+    const scoped = await store.discovery(second.id,signal)
+    assert.ok(ids.every(key=>scoped.items.some(item=>item.id===key)))
+    await assertFails(personalJournal(bob,'alice').discovery(false,signal))
+    const cancelled = new globalThis.AbortController()
+    cancelled.abort()
+    await assert.rejects(store.discovery(false,cancelled.signal),{name:'AbortError'})
     stdout.write('Passed private Memory contract\n')
   } catch (error) {
     stdout.write('::error::Personal tests failed at ' + stage + ' ' + error.message.slice(0,1600).replaceAll('\n',' ') + '\n')

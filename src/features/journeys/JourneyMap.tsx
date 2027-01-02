@@ -1,36 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import mapboxgl from 'mapbox-gl';
 import type { Entry } from '../../types/domain';
 import 'mapbox-gl/dist/mapbox-gl.css';
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 
-type JourneyMapProps = {
-  entries: Entry[];
-  onViewEntry?: (entry: Entry) => void;
+type Point = Pick<Entry, 'title' | 'location' | 'highlight'>;
+type JourneyMapProps<T extends Point> = {
+  entries: T[];
+  onViewEntry?: (entry: T) => void;
 };
 
-type MappedEntry = Entry & {
+type MappedEntry<T> = T & {
   location: NonNullable<Entry['location']>;
 };
 
-export function JourneyMap({
+export function JourneyMap<T extends Point>({
   entries,
   onViewEntry,
-}: JourneyMapProps) {
+}: JourneyMapProps<T>) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
-  const [selectedEntry, setSelectedEntry] = useState<Entry | null>(null);
+  const [selectedEntry, setSelectedEntry] = useState<T | null>(null);
 
-  const mappedEntries: MappedEntry[] = entries.filter(
-    (entry): entry is MappedEntry =>
+  const mappedEntries = useMemo(() => entries.filter(
+    (entry): entry is MappedEntry<T> =>
       Boolean(
         entry.location &&
           Number.isFinite(entry.location.latitude) &&
           Number.isFinite(entry.location.longitude),
       ),
-  );
+  ), [entries]);
 
   useEffect(() => {
     if (!MAPBOX_TOKEN || !mapContainerRef.current) {
@@ -180,7 +181,7 @@ export function JourneyMap({
         </span>
       </div>
 
-      {selectedEntry?.location && (
+      {selectedEntry?.location && entries.includes(selectedEntry) && (
         <div className="journey-map__selected">
           <button
             className="journey-map__selected-close"

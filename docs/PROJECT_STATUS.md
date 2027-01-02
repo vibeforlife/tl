@@ -1,8 +1,10 @@
-# M4 integrated · M5 People and Places in review
+# M5 People and Places integrated
+
+[PR #10](https://github.com/vibeforlife/tl/pull/10) merged with owner approval at `27b796c59014a82dde582fead8ae46c6243e9510`. Its tree matches the independently accepted `db38e5ccc01c51401812516892dcb6d7ca663dc6`. [Travel Lore validation and Firebase rules](https://github.com/vibeforlife/tl/actions/runs/53250666305) passed. Pages remains manual-only. No deployment or production Firebase changes.
+
+M5 extends the directory and dashboard with combined People and adds private pins under All Memories → Map → My Places. Profile photos remain disabled. PR #10 addresses M5-01 alias conflicts and M5-02 saved-place write completion.
 
 [PR #9](https://github.com/vibeforlife/tl/pull/9) merged with owner approval at `12914c04d5f148de3110414929528aa127e4a4e3`. Its tree matches the accepted `894685a1d4b1c98bfe92c3464be669a1d6036d50`. [Both required checks](https://github.com/vibeforlife/tl/actions/runs/53247411633) passed. Pages remains manual. No deployment or migration.
-
-M5 extends the directory and dashboard with combined People and adds private pins under All Memories → Map → My Places. Profile photos remain disabled. PR #10 addresses M5-01 alias conflicts and M5-02 saved-place write completion. Targeted re-review and owner integration are pending.
 
 [PR #8](https://github.com/vibeforlife/tl/pull/8) merged as `80bf6f8bfa59828f2358be0afafd09f13853bddd`. Its tree `ae74175a00ef0be3caa256babfd75504fa45bf15` matches accepted `c19e67eb21d60affedaa157cce9e15c16c1c1595`. Both required checks passed. No deployment or migration.
 

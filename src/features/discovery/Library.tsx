@@ -59,6 +59,6 @@ export function Library({uid, journeys, entries, open, openEntry, settings, upda
     {failed ? <p role="alert">Discovery unavailable. <button onClick={() => { fail(false); retry(attempt+1); }}>Retry</button></p> :
       !data ? <p role="status">Loading collections…</p> : global ?
         <div className="library-grid">{results.length ? results : term.trim() && <p>No matches.</p>}</div> :
-        <Discovery {...{rows, journeys, books:data.books, settings, update}} title="All Memories" open={activate} render={card} />}
+        <Discovery {...{uid, rows, journeys, books:data.books, settings, update}} title="All Memories" open={activate} render={card} />}
   </section>;
 }

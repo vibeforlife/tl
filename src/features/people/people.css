@@ -97,3 +97,8 @@
   .people-directory__profile-panel { padding: 14px; }
   .people-profile__actions { width: 100%; }
 }
+.people-directory__profile-panel .library-grid { grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); }
+.people-directory__profile-panel .discover { min-width:0; }
+.people-range { line-height:1.75; color:#97dcd0; }
+.people-editor { max-height:90dvh; overflow:auto; color-scheme:dark; }
+.people-editor small { color:#adc1c7; }

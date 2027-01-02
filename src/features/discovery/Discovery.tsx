@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { defaults, type Settings, facets, initial, located, personKey, select, values, type Filters, type Row } from './model';
 import './discovery.css';
 
+const MyPlaces = lazy(async () => ({default:(await import('../places/MyPlaces')).MyPlaces}));
 const MemoryMap = lazy(async () => {
   const { JourneyMap } = await import('../journeys/JourneyMap');
   return { default: JourneyMap<Row> };
@@ -74,8 +75,8 @@ export function Calendar({ rows, open }: { rows: Row[]; open: (row: Row) => void
   </div>;
 }
 
-export function Discovery({ rows, journeys, books, title, open, render, settings, update }: Options & {
-  title: string; open: (row: Row) => void; render: (row: Row) => ReactNode;
+export function Discovery({ uid, rows, journeys, books, title, open, render, settings, update }: Options & {
+  uid?: string; title: string; open: (row: Row) => void; render: (row: Row) => ReactNode;
   settings?: Settings; update?: (s: Settings) => void;
 }) {
   const [local, setLocal] = useState(defaults);
@@ -99,6 +100,9 @@ export function Discovery({ rows, journeys, books, title, open, render, settings
         onClick={() => save({view:v, filters})}>{v}</button>)}
       <button onClick={() => save(defaults)}>Reset</button>
     </div>
+    {view === 'Map' && uid && <Suspense fallback={<p>Opening My Places…</p>}>
+      <MyPlaces key={uid} uid={uid} rows={shown} />
+    </Suspense>}
     {!shown.length ? <p role="status">{view === 'Album' ? 'No matching photos.' : view === 'Map' ?
       'No matching locations.' : 'No matching Memories.'}</p> :
       view === 'Calendar' ? <Calendar rows={shown} open={open} /> :

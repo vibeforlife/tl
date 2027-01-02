@@ -225,6 +225,8 @@ export function JourneyHome({
       <PeopleDirectory
         user={user}
         entries={entries}
+        journeys={journeys} refresh={refresh} onPersonal={memory => open({memory})}
+        onChanged={() => { setRefresh(n => n+1); void loadJourneys(); }}
         initialSelectedPersonKey={selectedPersonKey}
         onBack={() => { setIsPeopleDirectoryOpen(false); setSelectedPersonKey(null); }}
         onOpenMemory={openMemoryFromPeople}

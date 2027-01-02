@@ -46,23 +46,31 @@ const cleanDirectoryAliases = (aliases: string[], normalizedName: string): strin
   return output;
 };
 
-const assertNoDuplicatePersonName = (
+function assertAvailable(
   docs: Array<{ id: string; data: () => Record<string, unknown> }>,
-  normalizedName: string,
+  proposed: ReadonlySet<string>,
   exceptId?: string,
-): void => {
-  const duplicate = docs.some((item) => {
-    if (item.id === exceptId) return false;
+) {
+  const conflicts = (value: unknown) =>
+    typeof value === 'string' && proposed.has(normalizeDirectoryPersonName(value));
+  for (const item of docs) {
+    if (item.id === exceptId) continue;
     const data = item.data();
-    if (typeof data.ownerId !== 'string') return false;
-    const existingName = typeof data.normalizedName === 'string'
-      ? data.normalizedName
-      : typeof data.name === 'string' ? normalizeDirectoryPersonName(data.name) : '';
-    return existingName === normalizedName || (Array.isArray(data.aliases) &&
-      data.aliases.some(alias => typeof alias === 'string' && normalizeDirectoryPersonName(alias) === normalizedName));
-  });
-  if (duplicate) throw new Error('A person with this name already exists. Open the existing profile to edit it.');
-};
+    if (conflicts(data.normalizedName) || conflicts(data.name) ||
+        (Array.isArray(data.aliases) && data.aliases.some(conflicts))) {
+      throw new Error('A person with this name already exists or an alias matches another profile. Open the existing profile to edit it.');
+    }
+  }
+}
+
+function proposedIdentity(input: PersonProfileInput) {
+  const name = input.name.trim().replace(/\s+/g, ' ');
+  const normalizedName = normalizeDirectoryPersonName(name);
+  if (!normalizedName) throw new Error('Enter a name for this person.');
+  const aliases = cleanDirectoryAliases(input.aliases, normalizedName);
+  const proposed = new Set([normalizedName, ...aliases.map(normalizeDirectoryPersonName)]);
+  return { name, normalizedName, aliases, proposed };
+}
 
 function profileFields(input: PersonProfileInput, editing = false) {
   const relationship = input.relationship?.trim();
@@ -76,30 +84,28 @@ function profileFields(input: PersonProfileInput, editing = false) {
   };
 }
 
-async function checkName(userId: string, normalizedName: string, exceptId?: string) {
+async function checkIdentity(userId: string, proposed: ReadonlySet<string>, exceptId?: string) {
   const profiles = await serverPages(collection(db, 'users', userId, 'people'), item => item);
-  assertNoDuplicatePersonName(profiles, normalizedName, exceptId);
+  assertAvailable(profiles, proposed, exceptId);
 }
 
 // Concurrent inline and directory writes contend on this owner-only document.
 // On retry, repeat the server scan so legacy IDs and aliases also participate.
-async function reserveName(tx: Transaction, uid: string, name: string, exceptId?: string) {
+async function reserveIdentity(tx: Transaction, uid: string, proposed: ReadonlySet<string>, exceptId?: string) {
   const directory = doc(db, 'users', uid);
   await tx.get(directory);
-  await checkName(uid, name, exceptId);
+  await checkIdentity(uid, proposed, exceptId);
   return directory;
 }
 
 export const createPersonProfile = async (userId: string, input: PersonProfileInput): Promise<string> => {
   if (!userId) throw new Error('A signed-in user is required.');
-  const name = input.name.trim().replace(/\s+/g, ' ');
-  const normalizedName = normalizeDirectoryPersonName(name);
-  if (!normalizedName) throw new Error('Enter a name for this person.');
+  const {name, normalizedName, aliases, proposed} = proposedIdentity(input);
 
   const peopleRef = collection(db, 'users', userId, 'people');
   const profileRef = doc(peopleRef);
   await runTransaction(db, async (transaction) => {
-    const directory = await reserveName(transaction, userId, normalizedName);
+    const directory = await reserveIdentity(transaction, userId, proposed);
     const target = await transaction.get(profileRef);
     if (target.exists()) {
       throw new Error('Could not create a unique profile ID. Please try again.');
@@ -110,7 +116,7 @@ export const createPersonProfile = async (userId: string, input: PersonProfileIn
       ownerId: userId,
       name,
       normalizedName,
-      aliases: cleanDirectoryAliases(input.aliases, normalizedName),
+      aliases,
       ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -121,14 +127,12 @@ export const createPersonProfile = async (userId: string, input: PersonProfileIn
 
 export const updatePersonProfile = async (userId: string, personId: string, input: PersonProfileInput): Promise<void> => {
   if (!userId || !personId) throw new Error('A signed-in user and profile are required.');
-  const name = input.name.trim().replace(/\s+/g, ' ');
-  const normalizedName = normalizeDirectoryPersonName(name);
-  if (!normalizedName) throw new Error('Enter a name for this person.');
+  const {name, normalizedName, aliases, proposed} = proposedIdentity(input);
 
-  await checkName(userId, normalizedName, personId);
+  await checkIdentity(userId, proposed, personId);
   const profileRef = doc(db, 'users', userId, 'people', personId);
   await runTransaction(db, async (transaction) => {
-    const directory = await reserveName(transaction, userId, normalizedName, personId);
+    const directory = await reserveIdentity(transaction, userId, proposed, personId);
     const current = await transaction.get(profileRef);
     if (!current.exists() || current.data().ownerId !== userId) {
       throw new Error('This person profile could not be found.');
@@ -138,7 +142,7 @@ export const updatePersonProfile = async (userId: string, personId: string, inpu
       ...profileFields(input, true),
       name,
       normalizedName,
-      aliases: cleanDirectoryAliases(input.aliases, normalizedName),
+      aliases,
       notes: input.notes?.trim() || deleteField(),
       updatedAt: serverTimestamp(),
     });

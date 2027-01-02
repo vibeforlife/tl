@@ -33,6 +33,7 @@ vi.mock('../src/services/firebase/journeys', () => ({
 }));
 
 import {
+  createPersonProfile,
   deletePersonProfile,
   updatePersonProfile,
 } from '../src/services/firebase/people';
@@ -93,6 +94,44 @@ describe('People Firestore service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.listMyJourneys.mockResolvedValue([{ id: 'journey-1' }]);
+  });
+
+  it.each([
+    ['create', '  JANE   DOE '], ['create', ' jay '],
+    ['edit', '  JANE   DOE '], ['edit', ' jay '],
+  ])('rejects %s when a proposed alias matches another name or alias (%s)', async (mode, alias) => {
+    const harness = makeTransactionHarness({'users/user-1/people/person-1': profile()});
+    mocks.getDocs.mockResolvedValue(snapshot([
+      makeDoc('person-1', profile()),
+      makeDoc('legacy', {ownerId:'user-1', name:'Jane Doe', aliases:['Jay']}),
+    ]));
+    const input = {name:'Unique', aliases:['Another',alias]};
+    await expect(mode === 'create' ? createPersonProfile('user-1',input) :
+      updatePersonProfile('user-1','person-1',input)).rejects.toThrow(/already exists/);
+    expect(harness.updates).toEqual([]);
+    expect(harness.sets).toEqual([]);
+    expect(mocks.listMyJourneys).not.toHaveBeenCalled();
+  });
+
+  it('checks aliases again inside the edit transaction after a clean preflight', async () => {
+    const harness = makeTransactionHarness({'users/user-1/people/person-1': profile()});
+    mocks.getDocs.mockResolvedValueOnce(snapshot([])).mockResolvedValueOnce(snapshot([
+      makeDoc('new', {ownerId:'user-1', normalizedName:'other', aliases:['Jay']}),
+    ]));
+    await expect(updatePersonProfile('user-1','person-1',{name:'Old Name',aliases:['JAY']}))
+      .rejects.toThrow(/already exists/);
+    expect(harness.updates).toEqual([]);
+    expect(harness.sets).toEqual([]);
+  });
+
+  it('keeps the same profile ID when retaining its own aliases', async () => {
+    const existing = {...profile(), aliases:['Jay']};
+    const harness = makeTransactionHarness({'users/user-1/people/person-1': existing});
+    mocks.getDocs.mockResolvedValue(snapshot([makeDoc('person-1', existing)]));
+    mocks.listMyJourneys.mockResolvedValue([]);
+    await updatePersonProfile('user-1','person-1',{name:'Old Name',aliases:['Jay',' jay ']});
+    expect(harness.records['users/user-1/people/person-1']).toMatchObject({aliases:['Jay']});
+    expect(harness.deletes).toEqual([]);
   });
 
   describe('updatePersonProfile', () => {

@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Check proposed aliases against other names and aliases on create and edit. Keep My Places responsive through delayed writes, retries and refreshes.
 - Integrated M4 in #9. M5 adds combined People, relationship categories, birthdays and private named places in All Memories Map. Location requests are one-shot. Private media stays disabled.
 - PR #9 corrections add collection filtering and sorting over associated Memories and recheck Journey grants after pagination.
 - Integrate M3 via #8. Add M4 Discovery with Calendar, Timeline, Album, Map, global and scoped search, multi-select filters and sorting. Private uploads remain disabled.

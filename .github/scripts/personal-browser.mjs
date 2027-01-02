@@ -22,6 +22,15 @@ const server = await createServer({
     enforce: 'pre',
     transform(code, id) {
       // Fault injection exists only in this isolated Vite test server.
+      if (id === root + '/src/services/firebase/places.ts') {
+        return code.replace('remove: (id:string) => deleteDoc(doc(places,id)),',
+          'remove: async (id:string) => { await globalThis.beforeRemove?.(); await deleteDoc(doc(places,id)); },')
+      }
+      if (id === root + '/src/features/journeys/JourneyMap.tsx') {
+        // Simulate a queued marker click without contacting Mapbox.
+        return code.replace('if (!MAPBOX_TOKEN) {', `if (!MAPBOX_TOKEN) {
+          if (actionLabel && onViewEntry) globalThis.lateMarker = () => onViewEntry(entries[0]);`)
+      }
       if (id === root + '/src/services/firebase/personal.ts') {
         return code.replace('const ref = doc(drafts, input.id);',
           "await globalThis.beforeDraft?.(); const ref = doc(drafts, input.id);")
@@ -494,12 +503,39 @@ try {
     await page.getByText('No saved places yet.').waitFor()
     assert.equal(await button('North pier').count(),0)
     await label('Choose a Memory location').selectOption({index:1})
+    await page.evaluate(()=>{ delete globalThis.lateMarker })
     await label('Place name').fill('Bay')
     await button('Save place').click()
     await button('Bay').waitFor()
-    page.once('dialog',prompt=>prompt.accept())
-    await button('Remove Bay').click()
-    await page.getByText('No saved places yet.').waitFor()
+    stage = width + ' delayed place delete with stale marker and successful retry'
+    await page.waitForFunction(()=>!!globalThis.lateMarker)
+    for (const reject of [true,false]) {
+      await page.evaluate(() => {
+        globalThis.beforeRemove = () => new Promise((resolve,reject) => {
+          globalThis.finishRemove = failed => {
+            delete globalThis.finishRemove
+            delete globalThis.beforeRemove
+            if (failed) reject(new Error('Synthetic place failure'))
+            else resolve()
+          }
+        })
+      })
+      page.once('dialog',prompt=>prompt.accept())
+      await button('Remove Bay').click()
+      await page.waitForFunction(()=>!!globalThis.finishRemove)
+      assert.ok(await button('Use current location').isDisabled())
+      await page.evaluate(()=>globalThis.lateMarker())
+      assert.equal(await label('Place name').count(),0)
+      await page.evaluate(failed=>globalThis.finishRemove(failed),reject)
+      if (reject) {
+        await page.locator('.my-places [role="alert"]').waitFor()
+        assert.ok(await button('Remove Bay').isEnabled())
+      } else {
+        await page.getByText('No saved places yet.').waitFor()
+        assert.ok(await button('Use current location').isEnabled())
+        assert.equal(await button('Bay').count(),0)
+      }
+    }
     await button('Timeline').click()
     await global.locator('summary').click()
     await label('Global search').fill('Early crossing')

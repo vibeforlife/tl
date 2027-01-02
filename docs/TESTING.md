@@ -1,5 +1,11 @@
 # M5 People and Places
 
+## PR #10 targeted re-review
+
+M5-01 tests exercise normalized alias collisions with names and aliases on both create and edit, a conflict appearing between preflight and transaction, and retaining the edited profile's own alias. The emulator races two different names with the same normalized alias. Exactly one creation must succeed.
+
+M5-02 uses a test-only queued map marker callback while a place deletion is pending. The authenticated desktop and mobile runs inject a failed delete, verify that retry is enabled, replay the marker during retry and confirm the successful delete refreshes the list and restores controls. No live map requests are needed.
+
 Use the isolated PR workflow below. The M5 Vitest cases cover stable owner/profile keys, removed grants, duplicate links, combined pins, country attribution, coordinate validation and travel-only metrics. The emulator suite exercises concurrent profile creation, owner-only profile extensions and pins, bounded lists, malformed writes, other accounts and unauthenticated access.
 
 Authenticated Chromium at 1440×940 and 390×844 links the same person to a Journey and two Journals. Check the popup, two unique Memories, private profile edits, desktop split/mobile replacement and original Memory navigation. The test substitutes a synthetic one-shot location, checks the unconfigured search state, saves and renames a pin, switches accounts and saves/removes a Memory location. See the people and places images in journal-screens. No real location, live Mapbox service or physical device is used.

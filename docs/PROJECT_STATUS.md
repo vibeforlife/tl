@@ -2,7 +2,7 @@
 
 [PR #9](https://github.com/vibeforlife/tl/pull/9) merged with owner approval at `12914c04d5f148de3110414929528aa127e4a4e3`. Its tree matches the accepted `894685a1d4b1c98bfe92c3464be669a1d6036d50`. [Both required checks](https://github.com/vibeforlife/tl/actions/runs/53247411633) passed. Pages remains manual. No deployment or migration.
 
-M5 extends the directory and dashboard with combined People and adds private pins under All Memories → Map → My Places. Profile photos remain disabled. Independent review and owner integration are pending.
+M5 extends the directory and dashboard with combined People and adds private pins under All Memories → Map → My Places. Profile photos remain disabled. PR #10 addresses M5-01 alias conflicts and M5-02 saved-place write completion. Targeted re-review and owner integration are pending.
 
 [PR #8](https://github.com/vibeforlife/tl/pull/8) merged as `80bf6f8bfa59828f2358be0afafd09f13853bddd`. Its tree `ae74175a00ef0be3caa256babfd75504fa45bf15` matches accepted `c19e67eb21d60affedaa157cce9e15c16c1c1595`. Both required checks passed. No deployment or migration.
 

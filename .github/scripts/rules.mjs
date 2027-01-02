@@ -79,6 +79,14 @@ try {
     createPersonProfile('owner',{name,aliases:['Lex']})))
   assert.equal(attempts.filter(result=>result.status==='fulfilled').length,1)
   await assert.rejects(createPersonProfile('owner',{name:'Lex',aliases:[]}),/already exists/)
+  const competing = await Promise.allSettled([
+    createPersonProfile('owner',{name:'First',aliases:['River Bank']}),
+    createPersonProfile('owner',{name:'Second',aliases:['  RIVER   bank ']}),
+  ])
+  assert.equal(competing.filter(result=>result.status==='fulfilled').length,1)
+  assert.match(competing.find(result=>result.status==='rejected').reason.message,/already exists/)
+  await assert.rejects(createPersonProfile('owner',{name:'Third',aliases:[' alex  LEE ']}),/already exists/)
+  await assert.rejects(createPersonProfile('owner',{name:'Fourth',aliases:['LEX']}),/already exists/)
   const own = owner.firestore()
   const personPath = 'users/owner/people/m5'
   const placePath = 'users/owner/places/home'

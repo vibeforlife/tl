@@ -1,6 +1,8 @@
+import { useStories } from './useStories';
+import { Discovery } from '../discovery/Discovery';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
-import type { Entry, Person } from '../../types/domain';
+import type { Entry, Journey, Person } from '../../types/domain';
 import {
   createPersonProfile,
   deletePersonProfile,
@@ -10,18 +12,20 @@ import {
 } from '../../services/firebase/people';
 import './people.css';
 
-type Draft = { name: string; aliases: string; notes: string };
-const emptyDraft: Draft = { name: '', aliases: '', notes: '' };
+type Draft = { relationship:string; birthday:string; name: string; aliases: string; notes: string };
+const emptyDraft: Draft = { relationship:'', birthday:'', name: '', aliases: '', notes: '' };
 
 export function PeopleDirectory({
   user,
   entries,
+  refresh, onPersonal, onChanged, journeys,
   initialSelectedPersonKey,
   onBack,
   onOpenMemory,
 }: {
   user: User;
-  entries: Entry[];
+  entries: Entry[]; journeys: Journey[];
+  refresh:number; onPersonal:(id:string)=>void; onChanged:()=>void;
   initialSelectedPersonKey?: string | null;
   onBack: () => void;
   onOpenMemory: (entry: Entry) => void;
@@ -62,20 +66,15 @@ export function PeopleDirectory({
       : people;
   }, [people, query]);
 
-  const selectedMemories = useMemo(() => selectedPersonKey
-    ? entries
-      .filter((entry) => entry.peopleRefs.some((ref) => `${ref.ownerId}:${ref.personId}` === selectedPersonKey))
-      .sort((a, b) => b.date.localeCompare(a.date))
-    : [], [entries, selectedPersonKey]);
-
-  const selectedReference = useMemo(() => {
-    if (!selectedPersonKey) return null;
-    for (const entry of entries) {
-      const ref = entry.peopleRefs.find((person) => `${person.ownerId}:${person.personId}` === selectedPersonKey);
-      if (ref) return ref;
-    }
-    return null;
-  }, [entries, selectedPersonKey]);
+  const stories = useStories(user.uid, entries, refresh, people);
+  const selected = stories.index.get(selectedPersonKey ?? '');
+  const selectedMemories = selected?.rows ?? [];
+  const shared = [...stories.index.values()].filter(group =>
+    !people.some(p => group.key === user.uid + ':' + p.id) &&
+    normalizeDirectoryPersonName(group.label).includes(normalizeDirectoryPersonName(query)));
+  const dates = selectedMemories.map(row => row.date);
+  const trips = new Set(selectedMemories.flatMap(row => row.travel ? [row.travel.journeyId] : []));
+  const books = new Set(selectedMemories.flatMap(row => row.journals));
 
   const selectedProfile = people.find((person) => selectedPersonKey === `${user.uid}:${person.id}`) ?? null;
 
@@ -92,6 +91,7 @@ export function PeopleDirectory({
       name: person.name,
       aliases: (person.aliases || []).join(', '),
       notes: person.notes || '',
+      relationship: person.relationship || '', birthday: person.birthday || '',
     });
     setError(null);
     setOpen(true);
@@ -106,6 +106,10 @@ export function PeopleDirectory({
 
   const removePerson = async (person: Person) => {
     if (deletingId || saving) return;
+    if (stories.loading || stories.incomplete || stories.index.get(user.uid + ':' + person.id)?.rows.some(row => !row.travel)) {
+      setError('Check your personal Memories and remove links to this profile before deleting it.');
+      return;
+    }
     if (!window.confirm(`Delete ${person.name}?\n\nThis will also remove this person's associations from all your Memories. The Memories themselves will not be deleted.`)) return;
     setDeletingId(person.id);
     setError(null);
@@ -113,6 +117,7 @@ export function PeopleDirectory({
       await deletePersonProfile(user.uid, person.id);
       if (selectedPersonKey === `${user.uid}:${person.id}`) setSelectedPersonKey(null);
       await reload();
+      onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'We could not delete this person. Please try again.');
     } finally {
@@ -128,12 +133,13 @@ export function PeopleDirectory({
     try {
       const aliases = draft.aliases.split(',').map((value) => value.trim()).filter(Boolean);
       if (!normalizeDirectoryPersonName(draft.name)) throw new Error('Enter a name for this person.');
-      const input = { name: draft.name, aliases, notes: draft.notes };
+      const input = { ...draft, aliases };
       if (editing) await updatePersonProfile(user.uid, editing.id, input);
       else await createPersonProfile(user.uid, input);
       setOpen(false);
       setEditing(null);
       await reload();
+      onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'We could not save this profile.');
     } finally {
@@ -160,11 +166,12 @@ export function PeopleDirectory({
         <button className="primary-button" type="button" onClick={create}>＋ Add person</button>
       </div>
 
+      {stories.incomplete && <p role="status">Some personal Memories are unavailable. Counts may be incomplete.</p>}
       {error && !open && <p className="auth-error" role="alert">{error}</p>}
 
       <div className={`people-directory__workspace${selectedPersonKey ? ' has-selection' : ''}`}>
         <section className="people-directory__list-panel" aria-label="People directory">
-          {loading ? <p>Loading your people…</p> : filtered.length === 0 ? (
+          {loading ? <p>Loading your people…</p> : filtered.length === 0 && !shared.length ? (
             <div className="people-directory__empty">
               <h2>{query ? 'No matching people.' : 'Your directory begins here.'}</h2>
               <p>{query ? 'Try another name or alias.' : 'Add people you want to remember. Profiles can exist before they are linked to a Memory.'}</p>
@@ -174,7 +181,7 @@ export function PeopleDirectory({
             <div className="people-directory__grid">
               {filtered.map((person) => {
                 const key = `${user.uid}:${person.id}`;
-                const count = entries.filter((entry) => entry.peopleRefs.some((ref) => ref.ownerId === user.uid && ref.personId === person.id)).length;
+                const count = stories.index.get(key)?.count ?? 0;
                 return (
                   <article className={`people-card${selectedPersonKey === key ? ' people-card--selected' : ''}`} key={person.id}>
                     <button
@@ -199,6 +206,11 @@ export function PeopleDirectory({
                   </article>
                 );
               })}
+              {shared.map(group => <button key={group.key} className="people-card people-card__view"
+                onClick={() => setSelectedPersonKey(group.key)}>
+                <span className="people-card__body"><strong>{group.label}</strong>
+                  <small>Memory reference · {group.count}</small></span>
+              </button>)}
             </div>
           )}
         </section>
@@ -210,7 +222,7 @@ export function PeopleDirectory({
               <div className="people-memories__heading">
                 <div>
                   <p className="eyebrow">CONNECTED STORIES</p>
-                  <h2>{selectedProfile?.name ?? selectedReference?.displayName ?? 'Person'}</h2>
+                  <h2>{selectedProfile?.name ?? selected?.label ?? 'Person'}</h2>
                 </div>
                 {selectedProfile && (
                   <div className="people-profile__actions">
@@ -222,19 +234,23 @@ export function PeopleDirectory({
                 )}
               </div>
               {selectedProfile?.aliases?.length ? <p className="people-profile__aliases">{selectedProfile.aliases.join(' · ')}</p> : null}
+              {selectedProfile?.relationship && <p>{selectedProfile.relationship}</p>}
+              {selectedProfile?.birthday && <p>Birthday · <time dateTime={selectedProfile.birthday}>{selectedProfile.birthday}</time></p>}
               {selectedProfile?.notes && <p className="people-profile__notes">{selectedProfile.notes}</p>}
               <p className="people-profile__count">{selectedMemories.length} associated {selectedMemories.length === 1 ? 'Memory' : 'Memories'}</p>
-              {selectedMemories.length === 0 ? <p>No Memories are currently linked to this person.</p> : (
-                <ul className="people-memories__list">
-                  {selectedMemories.map((entry) => (
-                    <li key={`${entry.journeyId}:${entry.id}`}>
-                      <button type="button" onClick={() => onOpenMemory(entry)}>
-                        <strong>{entry.title}</strong>
-                        <span>{entry.date}{entry.location?.name ? ` · ${entry.location.name}` : ''}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {selectedMemories.length === 0 ? <p>{stories.loading ? 'Loading Memories…' : 'No Memories are currently linked to this person.'}</p> : (
+                <>
+                  <p className="people-range">First · {dates.at(-1)}<br />Latest · {dates[0]}<br />
+                    Journeys · {trips.size} &nbsp; Journals · {books.size}</p>
+                  <Discovery key={selectedPersonKey} title="Person Memories" rows={selectedMemories}
+                    journeys={journeys} books={stories.books}
+                    open={row => row.travel ? onOpenMemory(row.travel) : onPersonal(row.id)}
+                    render={row => <button className="library-memory" key={row.key}
+                      onClick={() => row.travel ? onOpenMemory(row.travel) : onPersonal(row.id)}>
+                      <span>{row.date} · {row.travel ? 'Journey' : 'Personal'}</span>
+                      <strong>{row.title}</strong><small>{row.location?.name}</small>
+                    </button>} />
+                </>
               )}
             </>
           ) : (
@@ -258,6 +274,13 @@ export function PeopleDirectory({
             <form onSubmit={submit}>
               <label>Name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} maxLength={120} required disabled={saving} /></label>
               <label>Aliases (comma-separated)<input value={draft.aliases} onChange={(event) => setDraft({ ...draft, aliases: event.target.value })} maxLength={500} disabled={saving} /></label>
+              <label>Relationship or custom category<input list="relationship-options" value={draft.relationship}
+                onChange={e => setDraft({...draft,relationship:e.target.value})} maxLength={60} disabled={saving} /></label>
+              <datalist id="relationship-options">{['Family','Friend','Partner','Colleague','Travel companion'].map(v =>
+                <option key={v} value={v} />)}</datalist>
+              <label>Birthday<input type="date" value={draft.birthday} onChange={e => setDraft({...draft,birthday:e.target.value})}
+                max={new Date().toISOString().slice(0,10)} disabled={saving} /></label>
+              <small>Profile photos are unavailable while private uploads are disabled.</small>
               <label>Notes<textarea value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} rows={4} maxLength={3000} disabled={saving} /></label>
               {error && <p className="auth-error" role="alert">{error}</p>}
               <div className="journey-modal__actions">

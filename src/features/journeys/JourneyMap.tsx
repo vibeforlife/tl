@@ -8,6 +8,7 @@ const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
 type Point = Pick<Entry, 'title' | 'location' | 'highlight'>;
 type JourneyMapProps<T extends Point> = {
   entries: T[];
+  actionLabel?: string;
   onViewEntry?: (entry: T) => void;
 };
 
@@ -18,6 +19,7 @@ type MappedEntry<T> = T & {
 export function JourneyMap<T extends Point>({
   entries,
   onViewEntry,
+  actionLabel,
 }: JourneyMapProps<T>) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -168,7 +170,7 @@ export function JourneyMap<T extends Point>({
       <div
         ref={mapContainerRef}
         className="journey-map__canvas"
-        aria-label={`Map showing ${mappedEntries.length} ${
+        aria-label={actionLabel ? `Map showing ${mappedEntries.length} places` : `Map showing ${mappedEntries.length} ${
           mappedEntries.length === 1 ? 'memory' : 'memories'
         }`}
       />
@@ -177,7 +179,7 @@ export function JourneyMap<T extends Point>({
         <span className="journey-map__legend-dot" aria-hidden="true" />
         <span>
           {mappedEntries.length}{' '}
-          {mappedEntries.length === 1 ? 'memory' : 'memories'} mapped
+          {actionLabel ? (mappedEntries.length === 1 ? 'place' : 'places') : mappedEntries.length === 1 ? 'memory' : 'memories'} mapped
         </span>
       </div>
 
@@ -192,7 +194,7 @@ export function JourneyMap<T extends Point>({
             ×
           </button>
 
-          <p className="eyebrow">MEMORY</p>
+          <p className="eyebrow">{actionLabel ? 'MY PLACES' : 'MEMORY'}</p>
           <h3>{selectedEntry.title}</h3>
 
           <p className="journey-map__selected-location">
@@ -222,7 +224,7 @@ export function JourneyMap<T extends Point>({
               type="button"
               onClick={() => onViewEntry(selectedEntry)}
             >
-              View memory <span aria-hidden="true">→</span>
+              {actionLabel ?? 'View memory'} <span aria-hidden="true">→</span>
             </button>
           )}
         </div>

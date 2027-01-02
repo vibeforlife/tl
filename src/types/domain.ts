@@ -94,6 +94,8 @@ export interface Person {
   ownerId: string;
   name: string;
   normalizedName?: string;
+  relationship?: string;
+  birthday?: string;
   aliases: string[];
   notes?: string;
   createdAt: Timestamp;

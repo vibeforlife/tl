@@ -1,3 +1,4 @@
+import { useStories } from '../people/useStories';
 import { CollectionControls } from '../discovery/Discovery';
 import { initial, selectCollections, travelRow, type Row } from '../discovery/model';
 import { Collection } from '../home/Collection';
@@ -17,7 +18,7 @@ const CountryVisitsMap = lazy(async () => {
 });
 import {
   calculateDashboardCoreStats,
-  calculatePeopleSummary,
+
 } from './dashboardCalculations';
 import './dashboard.css';
 
@@ -100,18 +101,15 @@ export function TravelDashboard({
   const [showUnassigned, setShowUnassigned] = useState(false);
   const [selectedDashboardPersonKey, setSelectedDashboardPersonKey] = useState<string | null>(null);
   const count = journeysOnly ? visibleJourneys.length : coreStats.journeyCount;
-  const { daysCovered, recordedPlaces, namedPeople, memories } = coreStats;
-  const allPeople = calculatePeopleSummary(entries);
+  const { daysCovered, recordedPlaces, memories } = coreStats;
+  const stories = useStories(journeysOnly ? '' : currentUserId, entries, refresh);
+  const allPeople = [...stories.index.values()].sort((a,b)=>a.label.localeCompare(b.label));
+  const namedPeople = allPeople.length;
   const featuredPeople = [...allPeople]
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
     .slice(0, 24);
   const selectedDashboardPerson = allPeople.find((person) => person.key === selectedDashboardPersonKey) ?? null;
-  const selectedDashboardMemories = selectedDashboardPerson
-    ? entries
-      .filter((entry) => entry.peopleRefs.some((person) => `${person.ownerId}:${person.personId}` === selectedDashboardPerson.key))
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, 4)
-    : [];
+  const selectedDashboardMemories = selectedDashboardPerson?.rows.slice(0, 4) ?? [];
 
   useEffect(() => {
     let active = true;
@@ -309,6 +307,7 @@ export function TravelDashboard({
         </section>
       )}
 
+      {stories.incomplete && <p role="status">Personal People counts may be incomplete.</p>}
       {!isLoading && namedPeople > 0 && (
         <section className="td-connections" aria-label="People in your memories">
           <div>
@@ -453,14 +452,19 @@ export function TravelDashboard({
             <h2 id="td-person-popup-title">{selectedDashboardPerson.label}</h2>
             <p className="td-person-popup__count">{selectedDashboardPerson.count} associated {selectedDashboardPerson.count === 1 ? 'Memory' : 'Memories'}</p>
             <div className="td-person-popup__memories">
-              {selectedDashboardMemories.length === 0 ? <p>No linked Memories found.</p> : selectedDashboardMemories.map((entry) => (
+              {selectedDashboardMemories.length === 0 ? <p>No linked Memories found.</p> : selectedDashboardMemories.map((row) => (
                 <button
                   type="button"
-                  key={`${entry.journeyId}:${entry.id}`}
-                  onClick={() => { setSelectedDashboardPersonKey(null); onOpenMemory(entry); }}
+                  key={row.key}
+                  onClick={() => {
+                    setSelectedDashboardPersonKey(null);
+                    const entry = row.travel;
+                    if (entry) onOpenMemory(entry);
+                    else open({memory:row.id});
+                  }}
                 >
-                  <strong>{entry.title}</strong>
-                  <span>{formatDate(entry.date)}{entry.location?.name ? ` · ${entry.location.name}` : ''}</span>
+                  <strong>{row.title}</strong>
+                  <span>{formatDate(row.date)}{row.location?.name ? ` · ${row.location.name}` : ''}</span>
                 </button>
               ))}
             </div>

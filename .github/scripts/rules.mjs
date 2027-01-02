@@ -1,4 +1,5 @@
 import { verifyPersonal } from './personal.mjs'
+import { serverTimestamp } from 'firebase/firestore'
 import assert from 'node:assert/strict'
 import { env, stdout } from 'node:process'
 import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing'
@@ -73,6 +74,37 @@ try {
   assert.deepEqual(accessible[0].rows.map(row=>row.id),['day'])
   await assertFails(listJourneyEntries('withdrawn'))
   stdout.write('Passed Discovery revocation after page two with an authorized peer\n')
+  const {createPersonProfile} = await import('./people.ts')
+  const attempts = await Promise.allSettled(['Alex Lee',' ALEX  lee '].map(name =>
+    createPersonProfile('owner',{name,aliases:['Lex']})))
+  assert.equal(attempts.filter(result=>result.status==='fulfilled').length,1)
+  await assert.rejects(createPersonProfile('owner',{name:'Lex',aliases:[]}),/already exists/)
+  const own = owner.firestore()
+  const personPath = 'users/owner/people/m5'
+  const placePath = 'users/owner/places/home'
+  const privateProfile = {ownerId:'owner',name:'Ava',aliases:['A'],normalizedName:'ava',
+    notes:'Fixture note',relationship:'Walking club',birthday:'2001-02-03'}
+  const saved = {name:'Home',latitude:42,longitude:-71,updatedAt:serverTimestamp()}
+  await own.doc(personPath).set(privateProfile)
+  await own.doc(placePath).set(saved)
+  await own.doc(placePath).update({name:'Home base',updatedAt:serverTimestamp()})
+  assert.equal((await own.collection('users/owner/places').limit(25).get({source:'server'})).size,1)
+  await assertFails(own.collection('users/owner/places').limit(26).get({source:'server'}))
+  for (const user of [anonymous, outsider, viewer, editor]) {
+    for (const path of [personPath,placePath]) {
+      await assertFails(read(user,path))
+      await assertFails(user.firestore().doc(path).delete())
+      await assertFails(user.firestore().doc(path).set(path===placePath ? saved : privateProfile))
+    }
+    await assertFails(user.firestore().collection('users/owner/places').limit(25).get({source:'server'}))
+  }
+  await assertFails(own.doc(personPath).update({birthday:'not a date'}))
+  await assertFails(own.doc(personPath).update({relationship:'x'.repeat(61)}))
+  await assertFails(own.doc(personPath).update({photo:'private'}))
+  await assertFails(own.doc(placePath).set({...saved,latitude:91}))
+  await assertFails(own.doc(placePath).set({...saved,story:'forbidden'}))
+  await own.doc(placePath).delete()
+  stdout.write('Passed M5 owner-only place and profile boundaries\n')
   const original = (await read(owner, entry)).data()
   await updateEntry('trip', 'day', {
     ...original, title: 'Updated', time: '', highlight: '', memoryType: '',

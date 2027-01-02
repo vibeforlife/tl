@@ -1,0 +1,7 @@
+.my-places { padding:clamp(14px,3vw,28px); margin-block:1.25rem; border-radius:18px; background:linear-gradient(135deg,#113948,#081a28); border:1px solid #38616a; }
+.my-places h3 { margin:0; color:#ffe5b4; font:2rem Georgia,serif; }
+.my-places p { color:#b1d3d8; line-height:1.5; }
+.my-places label { display:grid; gap:.6rem; margin:1rem 0; }
+.my-places select { width:100%; min-width:0; padding:.75rem; color:#fff; background:#071b25; border:1px solid #466167; border-radius:10px; }
+.place-row { display:flex; justify-content:space-between; gap:1rem; border-top:1px solid #39606b; margin-top:.75rem; }
+.place-row button { overflow-wrap:anywhere; text-align:left; }

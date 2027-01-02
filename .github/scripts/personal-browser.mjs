@@ -101,6 +101,7 @@ try {
       await form.getByLabel('Title *',{exact:true}).fill('Wharf at dawn')
       await form.getByLabel('Date *',{exact:true}).fill('2026-03-02')
       await form.getByLabel('Story *',{exact:true}).fill('Boats in the harbour.')
+      if (name === 'Atlantic weekend') await form.getByRole('checkbox',{name:'Ava',exact:true}).check()
       await form.getByRole('button',{name:'Save Memory'}).click()
       stage = width + ' journey search'
       const search = page.getByRole('searchbox',{name:/Search memories/})
@@ -343,6 +344,34 @@ try {
     stage = width + ' mixed Home'
     await page.locator('.library-memory').filter({hasText:'Lighthouse'}).waitFor()
     await homeShot('mixed-home')
+    stage = width + ' combined dashboard popup'
+    await page.locator('.td-word-cloud__name[title="Ava: 2 Memories"]').click()
+    await dialog.getByText('Wharf at dawn',{exact:true}).waitFor()
+    await dialog.getByText('Lighthouse',{exact:true}).waitFor()
+    await page.locator('.td-person-popup__profile').click()
+    const profile = page.locator('.people-directory__profile-panel')
+    await profile.getByText('2 associated Memories',{exact:true}).waitFor()
+    assert.equal(await page.locator('.people-directory__list-panel').isVisible(),width>760)
+    assert.equal(await profile.locator('.library-memory').count(),2)
+    stage = width + ' private profile details'
+    await profile.getByRole('button',{name:'Edit',exact:true}).click()
+    await label('Relationship or custom category').fill('Walking club')
+    await label('Birthday').fill('2001-02-03')
+    await label('Aliases (comma-separated)').fill('Av')
+    await label('Notes').fill('Synthetic profile note')
+    await button('Save changes').click()
+    await profile.getByText('Walking club',{exact:true}).waitFor()
+    await profile.getByText('2001-02-03',{exact:true}).waitFor()
+    await profile.getByText('2 associated Memories',{exact:true}).waitFor()
+    await profile.locator('.people-range').scrollIntoViewIfNeeded()
+    assert.ok(await page.evaluate(()=>globalThis.document.body.scrollWidth<=globalThis.innerWidth+1),'profile overflows')
+    await page.screenshot({path:env.M2_SHOTS+'/'+width+'-people.png',animations:'disabled'})
+    await profile.locator('.library-memory').filter({hasText:'Lighthouse'}).click()
+    await dialog.getByText('Lighthouse',{exact:true}).waitFor()
+    await button('Close').click()
+    if (width<760) await button('← Back to people').click()
+    await label('Search people').fill('Av')
+    await page.locator('.people-card__view').filter({hasText:'Ava'}).waitFor()
     await go('All Memories')
     await page.locator('.library-memory').filter({hasText:'Lighthouse'}).waitFor()
     await page.locator('.library-memory').filter({hasText:'Wharf at dawn'}).waitFor()
@@ -363,6 +392,27 @@ try {
     await homeShot('filtered-calendar')
     await button('Map').click()
     await page.getByText('No matching locations.').waitFor()
+    stage = width + ' requested location and saved places'
+    await page.evaluate(()=>{
+      globalThis.calls = 0
+      globalThis.Object.defineProperty(globalThis.navigator,'geolocation',{value:{
+        getCurrentPosition:ok=>{globalThis.calls++;ok({coords:{latitude:42,longitude:-71}})},
+      }})
+    })
+    await button('Search Mapbox').click()
+    await page.getByText('Mapbox search is unavailable without a configured token.').waitFor()
+    assert.equal(await page.evaluate(()=>globalThis.calls),0)
+    await button('Use current location').click()
+    await label('Place name').fill('Test pier')
+    await button('Save place').click()
+    await button('Test pier').click()
+    await label('Place name').fill('North pier')
+    await button('Rename place').click()
+    await button('North pier').waitFor()
+    assert.equal(await page.evaluate(()=>globalThis.calls),1)
+    await page.locator('.my-places').scrollIntoViewIfNeeded()
+    assert.ok(await page.evaluate(()=>globalThis.document.body.scrollWidth<=globalThis.innerWidth+1),'places overflow')
+    await page.screenshot({path:env.M2_SHOTS+'/'+width+'-places.png',animations:'disabled'})
     await button('Album').click()
     await page.getByText('No matching photos.').waitFor()
     await button('Reset').click()
@@ -374,6 +424,8 @@ try {
       await label('Global search').fill(term)
       await global.getByText(expected,{exact:false}).first().waitFor()
     }
+    await label('Global search').fill('Synthetic profile note')
+    await global.getByText('No matches.').waitFor()
     await label('Global search').fill('blue notebook')
     await global.getByText('No matches.').waitFor()
     await global.locator('summary').click()
@@ -423,7 +475,10 @@ try {
         id:globalThis.crypto.randomUUID(), title, story:'', note:'Hidden marker', date, linked:true, revision:0,
       })
       for (let i=0; i<26; i++) {
-        await store.save(make(i ? 'Synthetic day '+i : 'Early crossing',i ? '2026-01-02' : '2020-01-02'),globalThis.crypto.randomUUID())
+        const item = make(i ? 'Synthetic day '+i : 'Early crossing',i ? '2026-01-02' : '2020-01-02')
+        if (!i) item.extra = {journals:[],mood:null,tags:'',favourite:false,milestone:false,
+          peopleRefs:[],manualCountry:null,location:{name:'Synthetic bay',latitude:35,longitude:20,mapboxPlaceId:'fixture'}}
+        await store.save(item,globalThis.crypto.randomUUID())
       }
       for (let i=0; i<25; i++) {
         await store.putJournal({id:globalThis.crypto.randomUUID(),name:'Book '+i,description:'',icon:'',colour:'#006655',state:'active',revision:0})
@@ -434,6 +489,18 @@ try {
     await label('Search All Memories').fill('Early crossing')
     await page.locator('.discover .library-memory').filter({hasText:'Early crossing'}).waitFor()
     assert.equal(await page.locator('.discover .library-memory').count(),1)
+    stage = width + ' places account isolation and Memory pin'
+    await button('Map').click()
+    await page.getByText('No saved places yet.').waitFor()
+    assert.equal(await button('North pier').count(),0)
+    await label('Choose a Memory location').selectOption({index:1})
+    await label('Place name').fill('Bay')
+    await button('Save place').click()
+    await button('Bay').waitFor()
+    page.once('dialog',prompt=>prompt.accept())
+    await button('Remove Bay').click()
+    await page.getByText('No saved places yet.').waitFor()
+    await button('Timeline').click()
     await global.locator('summary').click()
     await label('Global search').fill('Early crossing')
     await global.getByText('Early crossing',{exact:true}).waitFor()

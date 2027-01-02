@@ -376,7 +376,25 @@ service cloud.firestore {
     match /users/{userId} {
       allow read, create, update: if signedIn() && request.auth.uid == userId;
 
+      match /places/{placeId} {
+        allow get: if self(userId);
+        allow list: if self(userId) && request.query.limit <= 25;
+        allow delete: if self(userId);
+        allow create, update: if self(userId)
+          && request.resource.data.keys().hasOnly(['name','latitude','longitude','updatedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.latitude is number && request.resource.data.latitude >= -90
+          && request.resource.data.latitude <= 90 && request.resource.data.longitude is number
+          && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180
+          && request.resource.data.updatedAt == request.time;
+      }
+
       match /people/{personId} {
+        function optionalProfile(d) {
+          return (!('relationship' in d) || (d.relationship is string && d.relationship.size() <= 60))
+            && (!('birthday' in d) || (d.birthday is string && d.birthday.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')));
+        }
         allow read: if signedIn() && request.auth.uid == userId;
         allow create: if signedIn()
           && request.auth.uid == userId
@@ -386,15 +404,15 @@ service cloud.firestore {
           && request.resource.data.normalizedName is string
           && request.resource.data.aliases is list
           && request.resource.data.keys().hasOnly([
-            'ownerId', 'name', 'normalizedName', 'aliases', 'notes', 'createdAt', 'updatedAt'
-          ]);
-allow update: if signedIn()
+            'ownerId', 'name', 'normalizedName', 'aliases', 'notes', 'createdAt', 'updatedAt', 'relationship', 'birthday'
+          ]) && optionalProfile(request.resource.data);
+        allow update: if signedIn()
           && request.auth.uid == userId
           && resource.data.ownerId == userId
           && request.resource.data.ownerId == userId
           && request.resource.data.keys().hasOnly([
-            'ownerId', 'name', 'normalizedName', 'aliases', 'notes', 'createdAt', 'updatedAt'
-          ]);
+            'ownerId', 'name', 'normalizedName', 'aliases', 'notes', 'createdAt', 'updatedAt', 'relationship', 'birthday'
+          ]) && optionalProfile(request.resource.data);
         allow delete: if signedIn() && request.auth.uid == userId;
       }
 

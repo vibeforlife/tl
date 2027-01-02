@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  type Transaction,
   runTransaction,
   serverTimestamp,
   deleteField,
@@ -27,7 +28,7 @@ export const listMyPeople = async (userId: string): Promise<Person[]> => {
     .sort((a, b) => a.name.localeCompare(b.name));
 };
 
-export interface PersonProfileInput { name: string; aliases: string[]; notes?: string; }
+export interface PersonProfileInput { name: string; aliases: string[]; notes?: string; relationship?: string; birthday?: string; }
 
 export const normalizeDirectoryPersonName = (value: string): string =>
   value.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -57,10 +58,37 @@ const assertNoDuplicatePersonName = (
     const existingName = typeof data.normalizedName === 'string'
       ? data.normalizedName
       : typeof data.name === 'string' ? normalizeDirectoryPersonName(data.name) : '';
-    return existingName === normalizedName;
+    return existingName === normalizedName || (Array.isArray(data.aliases) &&
+      data.aliases.some(alias => typeof alias === 'string' && normalizeDirectoryPersonName(alias) === normalizedName));
   });
   if (duplicate) throw new Error('A person with this name already exists. Open the existing profile to edit it.');
 };
+
+function profileFields(input: PersonProfileInput, editing = false) {
+  const relationship = input.relationship?.trim();
+  const birthday = input.birthday;
+  if (relationship && relationship.length > 60) throw new Error('Use at most 60 characters for the relationship.');
+  if (birthday && (!/^\d{4}-\d{2}-\d{2}$/.test(birthday) || !Number.isFinite(Date.parse(birthday)) ||
+      new Date(birthday).toISOString().slice(0,10) !== birthday)) throw new Error('Enter a valid birthday.');
+  return {
+    ...(relationship ? {relationship} : editing && input.relationship !== undefined ? {relationship:deleteField()} : {}),
+    ...(birthday ? {birthday} : editing && birthday !== undefined ? {birthday:deleteField()} : {}),
+  };
+}
+
+async function checkName(userId: string, normalizedName: string, exceptId?: string) {
+  const profiles = await serverPages(collection(db, 'users', userId, 'people'), item => item);
+  assertNoDuplicatePersonName(profiles, normalizedName, exceptId);
+}
+
+// Concurrent inline and directory writes contend on this owner-only document.
+// On retry, repeat the server scan so legacy IDs and aliases also participate.
+async function reserveName(tx: Transaction, uid: string, name: string, exceptId?: string) {
+  const directory = doc(db, 'users', uid);
+  await tx.get(directory);
+  await checkName(uid, name, exceptId);
+  return directory;
+}
 
 export const createPersonProfile = async (userId: string, input: PersonProfileInput): Promise<string> => {
   if (!userId) throw new Error('A signed-in user is required.');
@@ -69,15 +97,16 @@ export const createPersonProfile = async (userId: string, input: PersonProfileIn
   if (!normalizedName) throw new Error('Enter a name for this person.');
 
   const peopleRef = collection(db, 'users', userId, 'people');
-  const existing = await getDocs(peopleRef);
-  assertNoDuplicatePersonName(existing.docs, normalizedName);
   const profileRef = doc(peopleRef);
   await runTransaction(db, async (transaction) => {
+    const directory = await reserveName(transaction, userId, normalizedName);
     const target = await transaction.get(profileRef);
     if (target.exists()) {
       throw new Error('Could not create a unique profile ID. Please try again.');
     }
+    transaction.set(directory, {peopleUpdatedAt: serverTimestamp()}, {merge:true});
     transaction.set(profileRef, {
+      ...profileFields(input),
       ownerId: userId,
       name,
       normalizedName,
@@ -96,16 +125,17 @@ export const updatePersonProfile = async (userId: string, personId: string, inpu
   const normalizedName = normalizeDirectoryPersonName(name);
   if (!normalizedName) throw new Error('Enter a name for this person.');
 
-  const peopleRef = collection(db, 'users', userId, 'people');
-  const existing = await getDocs(peopleRef);
-  assertNoDuplicatePersonName(existing.docs, normalizedName, personId);
+  await checkName(userId, normalizedName, personId);
   const profileRef = doc(db, 'users', userId, 'people', personId);
   await runTransaction(db, async (transaction) => {
+    const directory = await reserveName(transaction, userId, normalizedName, personId);
     const current = await transaction.get(profileRef);
     if (!current.exists() || current.data().ownerId !== userId) {
       throw new Error('This person profile could not be found.');
     }
+    transaction.set(directory, {peopleUpdatedAt: serverTimestamp()}, {merge:true});
     transaction.update(profileRef, {
+      ...profileFields(input, true),
       name,
       normalizedName,
       aliases: cleanDirectoryAliases(input.aliases, normalizedName),

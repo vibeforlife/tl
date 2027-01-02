@@ -1,5 +1,6 @@
 # Changelog
 ## Unreleased
+- Integrated M4 in #9. M5 adds combined People, relationship categories, birthdays and private named places in All Memories Map. Location requests are one-shot. Private media stays disabled.
 - PR #9 corrections add collection filtering and sorting over associated Memories and recheck Journey grants after pagination.
 - Integrate M3 via #8. Add M4 Discovery with Calendar, Timeline, Album, Map, global and scoped search, multi-select filters and sorting. Private uploads remain disabled.
 - Integrate M2.3 via #7. Add five top-level destinations, persistent Quick Memory, personal Home previews and a combined Memory list in #8. Travel metrics continue to use Journey entries only.

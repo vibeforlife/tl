@@ -25,6 +25,7 @@ const server = await createServer({
       if (id === root + '/src/services/firebase/personal.ts') {
         return code.replace('const ref = doc(drafts, input.id);',
           "await globalThis.beforeDraft?.(); const ref = doc(drafts, input.id);")
+          .replace('return { initialize, discovery,', 'globalThis.fixtureStore = {save, writeDraft}; return { initialize, discovery,')
           .replace('return { items: [...items.values()], incomplete };', 'await globalThis.delayDiscovery?.(); return { items: [...items.values()], incomplete };')
           .replace('async function repairPage() {', 'async function repairPage() { await globalThis.beforeRepair?.();')
           .replace('const { id, revision: base,', "await globalThis.beforeSave?.(); const { id, revision: base,")
@@ -220,9 +221,11 @@ try {
     await button('Edit').click()
     await label('Include in Personal Journal').uncheck()
     await button('Save changes').click()
+    stage = width + ' unlinked personal list'
     await dialog.getByRole('heading',{name:'All Memories'}).waitFor()
     await button('Edit').waitFor()
     await button('Journal').click()
+    stage = width + ' empty Journal after unlink'
     await dialog.getByText('Your next Memory starts here.').waitFor()
     await button('Close').click()
     stage = width + ' open Personal while recovery is blocked'
@@ -387,11 +390,32 @@ try {
     await dialog.getByRole('button',{name:'All Memories',exact:true}).click()
     await dialog.getByText('Your next Memory starts here.').waitFor()
     assert.equal(await page.getByText('The first ferry').count(),0)
+    await button('Close').click()
+    stage = width + ' page two and unpublished draft'
+    await page.evaluate(async () => {
+      const store = globalThis.fixtureStore
+      const make = (title,date) => ({
+        id:globalThis.crypto.randomUUID(), title, story:'', note:'Hidden marker', date, linked:true, revision:0,
+      })
+      for (let i=0; i<26; i++) {
+        await store.save(make(i ? 'Synthetic day '+i : 'Early crossing',i ? '2026-01-02' : '2020-01-02'),globalThis.crypto.randomUUID())
+      }
+      await store.writeDraft(make('Unpublished marker','2026-01-02'),globalThis.crypto.randomUUID(),0)
+    })
+    await go('All Memories')
+    await label('Search All Memories').fill('Early crossing')
+    await page.locator('.discover .library-memory').filter({hasText:'Early crossing'}).waitFor()
+    assert.equal(await page.locator('.discover .library-memory').count(),1)
+    await global.locator('summary').click()
+    await label('Global search').fill('Early crossing')
+    await global.getByText('Early crossing',{exact:true}).waitFor()
+    await label('Global search').fill('marker')
+    await global.getByText('No matches.').waitFor()
     await context.close()
     stdout.write('Passed authenticated journal checks at ' + width + '\n')
   }
 } catch (error) {
-  stdout.write('::error::Browser check failed at ' + stage + ' ' + error.message.split('\n')[0] + '\n')
+  stdout.write('::error::Browser check failed at ' + stage + ' ' + error.message.slice(0,550).replaceAll('\n',' ') + '\n')
   throw error
 } finally {
   await browser.close()

@@ -226,7 +226,7 @@ function Timeline({ store, view, book, books, edit, focusId }: { books: Journal[
       const more = 'drafts' in result ? result.drafts : result.items.map(memory => ({ memory }));
       setEntries(old => [...new Map([...old, ...more].map(item => [item.memory.id, item])).values()]);
     } catch (reason) {
-      setError(message(reason));
+      if (!signal.aborted) setError(message(reason));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }

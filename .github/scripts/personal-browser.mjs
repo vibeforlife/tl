@@ -25,6 +25,8 @@ const server = await createServer({
       if (id === root + '/src/services/firebase/personal.ts') {
         return code.replace('const ref = doc(drafts, input.id);',
           "await globalThis.beforeDraft?.(); const ref = doc(drafts, input.id);")
+          .replace('return { initialize, discovery,', 'globalThis.fixtureStore = {save, writeDraft, putJournal}; return { initialize, discovery,')
+          .replace('return { items: [...items.values()], incomplete };', 'await globalThis.delayDiscovery?.(); return { items: [...items.values()], incomplete };')
           .replace('async function repairPage() {', 'async function repairPage() { await globalThis.beforeRepair?.();')
           .replace('const { id, revision: base,', "await globalThis.beforeSave?.(); const { id, revision: base,")
       }
@@ -106,12 +108,30 @@ try {
       assert.equal(await form.getByRole('alert').count(),0,'Journey capture rejected')
       await search.fill('Wharf')
       await page.getByText('Wharf at dawn',{exact:true}).first().waitFor()
+      await button('Calendar').click()
+      await page.locator('.discover-calendar button').filter({hasText:'Wharf'}).waitFor()
+      await button('Album').click()
+      await button('Map').click()
+      await button('Timeline · Cards').click()
       await button('Export PDF').waitFor()
       await button('✦ Relive this Journey').waitFor()
       stage = width + ' journey restoration'
       await page.reload()
       await page.getByRole('heading',{name,exact:true}).waitFor()
       await button('← Your journeys').click()
+      stage = width + ' journey collection discovery'
+      await page.getByText(name,{exact:true}).waitFor()
+      await label('Search Journeys').fill('Boats')
+      await page.locator('.discover-filters summary').click()
+      await label('Without photo').check()
+      await label('From').fill('2026-03-03')
+      await page.getByText('No matching Journeys.').waitFor()
+      await label('From').fill('2026-03-02')
+      await label('Sort Journeys').selectOption('Oldest first')
+      await page.getByText(name,{exact:true}).waitFor()
+      await button('Reset').click()
+      assert.equal(await label('Search Journeys').inputValue(),'')
+      assert.ok(!await label('Without photo').isChecked())
       stage = width + ' journey back to list'
       await page.getByText(name,{exact:true}).click()
       await button('← Your journeys').click()
@@ -214,9 +234,11 @@ try {
     await button('Edit').click()
     await label('Include in Personal Journal').uncheck()
     await button('Save changes').click()
+    stage = width + ' unlinked personal list'
     await dialog.getByRole('heading',{name:'All Memories'}).waitFor()
     await button('Edit').waitFor()
     await button('Journal').click()
+    stage = width + ' empty Journal after unlink'
     await dialog.getByText('Your next Memory starts here.').waitFor()
     await button('Close').click()
     stage = width + ' open Personal while recovery is blocked'
@@ -266,6 +288,16 @@ try {
     await dialog.getByRole('heading',{name:'Harbour walks'}).waitFor()
     await dialog.locator('.pj-meta').filter({hasText:'Canada'}).waitFor()
     await shot('custom')
+    stage = width + ' journal discovery'
+    await label('Search Journal Memories').fill('family')
+    await dialog.getByRole('button',{name:'Calendar',exact:true}).click()
+    await dialog.locator('.discover-calendar button').filter({hasText:'Lighthouse'}).waitFor()
+    await shot('journal-calendar')
+    await button('Album').click()
+    await dialog.getByText('No matching photos.').waitFor()
+    await button('Map').click()
+    await dialog.getByText('No matching locations.').waitFor()
+    await button('Reset').click()
     stage = width + ' archive settings'
     await dialog.getByRole('button',{name:'Settings',exact:true}).click()
     await label('Journal name').fill('Coastal walks')
@@ -291,6 +323,18 @@ try {
     stage = width + ' journal persistence'
     await page.reload()
     await label('Search Journals').waitFor()
+    stage = width + ' journal collection discovery'
+    await button('Open Journal Personal Journal').waitFor()
+    await label('Search Journals').fill('coast')
+    await page.locator('.discover-filters summary').click()
+    await label('Canada').check()
+    await label('Ava').check()
+    await label('Sort Journals').selectOption('Recently edited')
+    await button('Open Journal Personal Journal').waitFor()
+    await label('Search Journals').fill('blue notebook')
+    await page.getByText('No matching Journals.').waitFor()
+    await button('Reset').click()
+    assert.ok(!await label('Ava').isChecked())
     await button('Open Journal Personal Journal').click()
     await dialog.getByText('Lighthouse',{exact:true}).waitFor()
     await page.keyboard.press('Escape')
@@ -307,6 +351,32 @@ try {
     assert.equal(await page.locator('.library-memory').count(),0)
     await label('Search All Memories').fill('')
     await homeShot('all-memories')
+    stage = width + ' discovery facets'
+    await page.locator('.discover-filters summary').click()
+    await label('Canada').check()
+    await label('family').check()
+    await label('Sort memories').selectOption('Recently edited')
+    assert.equal(await page.locator('.library-memory').count(),1)
+    await button('Calendar').click()
+    await page.locator('.discover-calendar button').filter({hasText:'Lighthouse'}).waitFor()
+    await page.locator('.discover-filters summary').click()
+    await homeShot('filtered-calendar')
+    await button('Map').click()
+    await page.getByText('No matching locations.').waitFor()
+    await button('Album').click()
+    await page.getByText('No matching photos.').waitFor()
+    await button('Reset').click()
+    assert.equal(await page.locator('.library-memory').count(),3)
+    stage = width + ' global search'
+    const global = page.locator('.discover-global')
+    await global.locator('summary').click()
+    for (const [term,expected] of [['Atlantic','Atlantic weekend'],['Coastal','Coastal walks'],['Ava','Person · Ava'],['bell rang','The first ferry']]) {
+      await label('Global search').fill(term)
+      await global.getByText(expected,{exact:false}).first().waitFor()
+    }
+    await label('Global search').fill('blue notebook')
+    await global.getByText('No matches.').waitFor()
+    await global.locator('summary').click()
     await page.locator('.library-memory').filter({hasText:'Lighthouse'}).click()
     await dialog.getByText('Lighthouse',{exact:true}).waitFor()
     await button('Close').click()
@@ -321,8 +391,21 @@ try {
     await button('← Back').click()
     await label('Search All Memories').waitFor()
     stage = width + ' account isolation'
+    await page.evaluate(() => {
+      globalThis.delayDiscovery = () => new Promise(resolve => {
+        delete globalThis.delayDiscovery
+        globalThis.releaseDiscovery = resolve
+      })
+    })
+    await global.locator('summary').click()
+    await page.waitForFunction(()=>!!globalThis.releaseDiscovery)
     await button('Sign out').click()
     await signup()
+    await page.evaluate(()=>globalThis.releaseDiscovery())
+    await global.locator('summary').click()
+    await label('Global search').fill('Lighthouse')
+    await global.getByText('No matches.').waitFor()
+    await global.locator('summary').click()
     await journey('Travel only')
     stage = width + ' travel-only Home'
     await homeShot('travel-only')
@@ -332,11 +415,43 @@ try {
     await dialog.getByRole('button',{name:'All Memories',exact:true}).click()
     await dialog.getByText('Your next Memory starts here.').waitFor()
     assert.equal(await page.getByText('The first ferry').count(),0)
+    await button('Close').click()
+    stage = width + ' page two and unpublished draft'
+    await page.evaluate(async () => {
+      const store = globalThis.fixtureStore
+      const make = (title,date) => ({
+        id:globalThis.crypto.randomUUID(), title, story:'', note:'Hidden marker', date, linked:true, revision:0,
+      })
+      for (let i=0; i<26; i++) {
+        await store.save(make(i ? 'Synthetic day '+i : 'Early crossing',i ? '2026-01-02' : '2020-01-02'),globalThis.crypto.randomUUID())
+      }
+      for (let i=0; i<25; i++) {
+        await store.putJournal({id:globalThis.crypto.randomUUID(),name:'Book '+i,description:'',icon:'',colour:'#006655',state:'active',revision:0})
+      }
+      await store.writeDraft(make('Unpublished marker','2026-01-02'),globalThis.crypto.randomUUID(),0)
+    })
+    await go('All Memories')
+    await label('Search All Memories').fill('Early crossing')
+    await page.locator('.discover .library-memory').filter({hasText:'Early crossing'}).waitFor()
+    assert.equal(await page.locator('.discover .library-memory').count(),1)
+    await global.locator('summary').click()
+    await label('Global search').fill('Early crossing')
+    await global.getByText('Early crossing',{exact:true}).waitFor()
+    await label('Global search').fill('marker')
+    await global.getByText('No matches.').waitFor()
+    stage = width + ' second page of Journals and associated Memories'
+    await go('Journals')
+    await label('Search Journals').fill('Early crossing')
+    await button('Open Journal Personal Journal').waitFor()
+    assert.equal(await page.locator('.library-book').count(),1)
+    await label('Sort Journals').selectOption('Oldest first')
+    await button('Reset').click()
+    assert.equal(await page.locator('.library-book').count(),26)
     await context.close()
     stdout.write('Passed authenticated journal checks at ' + width + '\n')
   }
 } catch (error) {
-  stdout.write('::error::Browser check failed at ' + stage + ' ' + error.message.split('\n')[0] + '\n')
+  stdout.write('::error::Browser check failed at ' + stage + ' ' + error.message.slice(0,550).replaceAll('\n',' ') + '\n')
   throw error
 } finally {
   await browser.close()

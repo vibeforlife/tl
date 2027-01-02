@@ -7,9 +7,10 @@ trap 'rm -rf -- "$scratch"' EXIT
 cp .github/scripts/personal-browser.mjs "$scratch/"
 cp firestore.rules storage.rules .github/scripts/rules.mjs "$scratch/"
 cp .github/scripts/personal.mjs src/services/firebase/personal.ts "$scratch/"
-cp .github/emulators/package*.json src/services/firebase/{entries,journeys}.ts "$scratch/"
+cp .github/emulators/package*.json src/services/firebase/{entries,journeys,pages}.ts "$scratch/"
 echo "export const db = globalThis.fixtureDb" > "$scratch/firestore"
 cd "$scratch"
+sed -i "s|from './pages'|from './pages.ts'|" entries.ts journeys.ts
 cat >firebase.json <<'JSON'
 {
   "firestore": {"rules": "firestore.rules"},

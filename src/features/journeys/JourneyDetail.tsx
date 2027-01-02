@@ -1,9 +1,11 @@
+import { Calendar, FiltersPanel } from '../discovery/Discovery';
+import { initial, select, travelRow } from '../discovery/model';
 import type { ChangeEvent } from 'react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   doc,
-  getDoc,
+  getDocFromServer,
 } from 'firebase/firestore';
 import { db } from '../../services/firebase/firestore';
 import type {
@@ -38,7 +40,7 @@ import { RelivePreparation } from '../relive/RelivePreparation';
 import type { ReliveConfiguration } from '../../types/domain';
 const JourneyMap = lazy(() =>
   import('./JourneyMap').then(({ JourneyMap }) => ({
-    default: JourneyMap,
+    default: JourneyMap<Entry>,
   })),
 );
 const RelivePlayer = lazy(() =>
@@ -173,17 +175,17 @@ export function JourneyDetail({
     setError(null);
 
     try {
-      const [journeySnapshot, nextEntries, member] = await Promise.all([
-        getDoc(doc(db, 'journeys', journeyId)),
+      const [journeySnapshot, nextEntries] = await Promise.all([
+        getDocFromServer(doc(db, 'journeys', journeyId)),
         listJourneyEntries(journeyId),
-        getJourneyMember(journeyId, user.uid),
       ]);
+      const member = await getJourneyMember(journeyId, user.uid);
 
       if (!journeySnapshot.exists()) {
         throw new Error('Journey not found.');
       }
 
-      if (!member) {
+      if (!member || member.uid !== user.uid || !['owner','editor','viewer'].includes(member.role)) {
         throw new Error('You no longer have access to this journey.');
       }
 
@@ -311,7 +313,11 @@ export function JourneyDetail({
     [entries],
   );
 
-  const filteredEntries = useMemo(() => filterEntries(entries, {
+  const [facets, changeFacets] = useState(initial);
+  const [edited, sortEdited] = useState(false);
+  const rows = useMemo(() => entries.map(travelRow), [entries]);
+  const scoped = useMemo(() => select(rows, facets).map(r => r.travel!), [rows, facets]);
+  const filteredEntries = useMemo(() => filterEntries(scoped, {
     searchQuery,
     dateFrom,
     dateTo,
@@ -319,14 +325,16 @@ export function JourneyDetail({
     memoryType: memoryTypeFilter,
     person: personFilter,
     tag: tagFilter,
-  }), [entries, searchQuery, dateFrom, dateTo, minRating, memoryTypeFilter, personFilter, tagFilter]);
+  }), [scoped, searchQuery, dateFrom, dateTo, minRating, memoryTypeFilter, personFilter, tagFilter]);
 
   const sortedEntries = useMemo(
-    () => sortEntries(filteredEntries, entrySortField, entrySortDirection),
-    [filteredEntries, entrySortField, entrySortDirection],
+    () => edited ? select(filteredEntries.map(travelRow), {...initial, sort:'Recently edited'}).map(r => r.travel!) :
+      sortEntries(filteredEntries, entrySortField, entrySortDirection),
+    [edited, filteredEntries, entrySortField, entrySortDirection],
   );
 
   const albumEntries = useMemo(() => {
+    if (edited) return sortedEntries.filter(e => e.photo?.url);
     const nextEntries = filteredEntries.filter((entry) =>
       Boolean(entry.photo?.url),
     );
@@ -337,7 +345,7 @@ export function JourneyDetail({
       return albumSortDirection === 'asc' ? comparison : -comparison;
     });
     return nextEntries;
-  }, [albumSortDirection, filteredEntries]);
+  }, [albumSortDirection, filteredEntries, sortedEntries, edited]);
 
   const albumRows = useMemo(
     () =>
@@ -387,6 +395,8 @@ export function JourneyDetail({
   ].filter(Boolean).length;
 
   const clearFilters = () => {
+    changeFacets(initial);
+    sortEdited(false);
     setSearchQuery('');
     setDateFrom('');
     setDateTo('');
@@ -1134,6 +1144,8 @@ export function JourneyDetail({
                 </div>
               )}
 
+              <FiltersPanel journey rows={rows} filters={facets} change={changeFacets} />
+              <label><input type="checkbox" checked={edited} onChange={e => sortEdited(e.target.checked)} /> Recently edited first</label>
               <div className="entry-display-controls">
                 <div className="entry-view-switcher" aria-label="Memory view">
                   <button
@@ -1142,7 +1154,11 @@ export function JourneyDetail({
                     onClick={() => handleEntryViewModeChange('cards')}
                     aria-pressed={entryViewMode === 'cards'}
                   >
-                    Cards
+                    Timeline · Cards
+                  </button>
+                  <button className={entryViewMode === 'calendar' ? 'entry-view-button entry-view-button--active' : 'entry-view-button'}
+                    type="button" aria-pressed={entryViewMode === 'calendar'} onClick={() => handleEntryViewModeChange('calendar')}>
+                    Calendar
                   </button>
 
                   <button
@@ -1168,7 +1184,7 @@ export function JourneyDetail({
                   </button>
                 </div>
 
-                {entryViewMode === 'cards' && (
+                {!edited && entryViewMode === 'cards' && (
                 <div className="entry-sort" aria-label="Sort memories">
                   <span className="entry-sort__label">Sort</span>
 
@@ -1226,7 +1242,7 @@ export function JourneyDetail({
                 </div>
                 )}
 
-                {entryViewMode === 'album' && (
+                {!edited && entryViewMode === 'album' && (
                   <div className="entry-sort entry-sort--album" aria-label="Sort album photos">
                     <span className="entry-sort__label">Album order</span>
                     <button
@@ -1285,6 +1301,8 @@ export function JourneyDetail({
                 <div
                   className={`entry-display-area entry-display-area--${entryViewMode}`}
                 >
+                  {entryViewMode === 'calendar' && <Calendar rows={sortedEntries.map(travelRow)}
+                    open={row => handleOpenMemory(row.travel!)} />}
                   <div className="entry-display-area__map">
                     <Suspense
 

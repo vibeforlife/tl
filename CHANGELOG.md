@@ -1,5 +1,7 @@
 # Changelog
 ## Unreleased
+- PR #9 corrections add collection filtering and sorting over associated Memories and recheck Journey grants after pagination.
+- Integrate M3 via #8. Add M4 Discovery with Calendar, Timeline, Album, Map, global and scoped search, multi-select filters and sorting. Private uploads remain disabled.
 - Integrate M2.3 via #7. Add five top-level destinations, persistent Quick Memory, personal Home previews and a combined Memory list in #8. Travel metrics continue to use Journey entries only.
 - Integrate M2.1/M2.2 via #6. Add private Journal creation, settings and archive, multiple memberships, mood, flags, tags, People and place capture via #7. Photo access gate remains closed.
 - Integrate M1 via #5. Add private Quick Memory, Journal and personal All Memories, online drafts, isolated notes, transactional saves and emulator/browser checks in #6.

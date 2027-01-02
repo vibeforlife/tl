@@ -1,6 +1,6 @@
 # Roadmap
 
-M0 closed. [M1 contract](DATA_MODEL.md) accepted and integrated. M2.1 and M2.2 integrated via #6. M2.3 integrated via #7. M3 in review via #8. No blocking product decision remains for the private slice. No production work is authorized.
+M0 closed. [M1 contract](DATA_MODEL.md) accepted and integrated. M2.1 and M2.2 integrated via #6. M2.3 integrated via #7. M3 integrated via #8. M4 in development. No blocking product decision remains for the private slice. No production work is authorized.
 
 ## Shortest path to Personal Journals and Quick Memory
 
@@ -11,4 +11,4 @@ M0 closed. [M1 contract](DATA_MODEL.md) accepted and integrated. M2.1 and M2.2 i
 
 ## Later milestones
 
-M3 covers Home, Journeys, Journals, All Memories, People and persistent Quick Memory. Journal and All Memories title search covers loaded items. Full discovery and cross-collection filters remain M4. M4 Discovery: R5 all views, scoped filters and dedup. M5 People/Places: R6, provenance and travel stats tests. M6 Engagement: R7, notification feasibility, dashboard and Postcards. M7 Books/ownership: R8 universal PDF, year review, backup/restore round trip. M8 Sharing/collaboration: R9 after policy approval, cross-user negative tests and revocation. M9 Travel enhancements: Relive bugs, music and MP4 feasibility; preserve existing features. M10 release readiness: full regression, security, migration/rollback, mobile, accessibility/performance, explicit release approval. Security and tests throughout. Each milestone requires reviewed PR and applicable docs updates; status tracked separately. No fixed dates or cost commitments.
+M3 covers Home, Journeys, Journals, All Memories, People and persistent Quick Memory. M4 Discovery implements R5 views, paged search and filters. Saved searches stay deferred. M5 People/Places: R6, provenance and travel stats tests. A separate GitHub-hosted beta and owner acceptance are planned after M5, before M6. M6 Engagement: R7, notification feasibility, dashboard and Postcards. M7 Books/ownership: R8 universal PDF, year review, backup/restore round trip. M8 Sharing/collaboration: R9 after policy approval, cross-user negative tests and revocation. M9 Travel enhancements: Relive bugs, music and MP4 feasibility; preserve existing features. M10 release readiness: full regression, security, migration/rollback, mobile, accessibility/performance, explicit release approval. Security and tests throughout. Each milestone requires reviewed PR and applicable docs updates; status tracked separately. No fixed dates or cost commitments.

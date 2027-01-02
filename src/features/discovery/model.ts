@@ -67,3 +67,21 @@ export function located(row: Row) {
 }
 export const defaults = { filters: initial, view: 'Timeline' };
 export type Settings = typeof defaults;
+
+export type CollectionInfo<T> = {
+  item: T; id: string; title: string; description: string;
+  date: number; edited: number; rows: Row[];
+};
+
+export function selectCollections<T>(collections: CollectionInfo<T>[], filters: Filters): T[] {
+  const constrained = filters.from || filters.to || Object.values(filters.picks).some(p => p.length);
+  return collections.filter(c => {
+    const header = matches(filters.term, c.title, c.description);
+    if (header && !constrained) return true;
+    // One associated Memory must satisfy every active attribute and any
+    // search term not already matched by the collection header.
+    return select(c.rows, header ? {...filters, term:''} : filters).length > 0;
+  }).sort((a,b) => (filters.sort === 'Recently edited' ? b.edited - a.edited :
+    filters.sort === 'Oldest first' ? a.date - b.date : b.date - a.date) ||
+    a.id.localeCompare(b.id)).map(c => c.item);
+}

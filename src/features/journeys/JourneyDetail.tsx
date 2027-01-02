@@ -175,11 +175,11 @@ export function JourneyDetail({
     setError(null);
 
     try {
-      const [journeySnapshot, nextEntries, member] = await Promise.all([
+      const [journeySnapshot, nextEntries] = await Promise.all([
         getDocFromServer(doc(db, 'journeys', journeyId)),
         listJourneyEntries(journeyId),
-        getJourneyMember(journeyId, user.uid),
       ]);
+      const member = await getJourneyMember(journeyId, user.uid);
 
       if (!journeySnapshot.exists()) {
         throw new Error('Journey not found.');

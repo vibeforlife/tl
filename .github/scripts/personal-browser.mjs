@@ -25,7 +25,7 @@ const server = await createServer({
       if (id === root + '/src/services/firebase/personal.ts') {
         return code.replace('const ref = doc(drafts, input.id);',
           "await globalThis.beforeDraft?.(); const ref = doc(drafts, input.id);")
-          .replace('return { initialize, discovery,', 'globalThis.fixtureStore = {save, writeDraft}; return { initialize, discovery,')
+          .replace('return { initialize, discovery,', 'globalThis.fixtureStore = {save, writeDraft, putJournal}; return { initialize, discovery,')
           .replace('return { items: [...items.values()], incomplete };', 'await globalThis.delayDiscovery?.(); return { items: [...items.values()], incomplete };')
           .replace('async function repairPage() {', 'async function repairPage() { await globalThis.beforeRepair?.();')
           .replace('const { id, revision: base,', "await globalThis.beforeSave?.(); const { id, revision: base,")
@@ -119,6 +119,19 @@ try {
       await page.reload()
       await page.getByRole('heading',{name,exact:true}).waitFor()
       await button('← Your journeys').click()
+      stage = width + ' journey collection discovery'
+      await page.getByText(name,{exact:true}).waitFor()
+      await label('Search Journeys').fill('Boats')
+      await page.locator('.discover-filters summary').click()
+      await label('Without photo').check()
+      await label('From').fill('2026-03-03')
+      await page.getByText('No matching Journeys.').waitFor()
+      await label('From').fill('2026-03-02')
+      await label('Sort Journeys').selectOption('Oldest first')
+      await page.getByText(name,{exact:true}).waitFor()
+      await button('Reset').click()
+      assert.equal(await label('Search Journeys').inputValue(),'')
+      assert.ok(!await label('Without photo').isChecked())
       stage = width + ' journey back to list'
       await page.getByText(name,{exact:true}).click()
       await button('← Your journeys').click()
@@ -310,6 +323,18 @@ try {
     stage = width + ' journal persistence'
     await page.reload()
     await label('Search Journals').waitFor()
+    stage = width + ' journal collection discovery'
+    await button('Open Journal Personal Journal').waitFor()
+    await label('Search Journals').fill('coast')
+    await page.locator('.discover-filters summary').click()
+    await label('Canada').check()
+    await label('Ava').check()
+    await label('Sort Journals').selectOption('Recently edited')
+    await button('Open Journal Personal Journal').waitFor()
+    await label('Search Journals').fill('blue notebook')
+    await page.getByText('No matching Journals.').waitFor()
+    await button('Reset').click()
+    assert.ok(!await label('Ava').isChecked())
     await button('Open Journal Personal Journal').click()
     await dialog.getByText('Lighthouse',{exact:true}).waitFor()
     await page.keyboard.press('Escape')
@@ -400,6 +425,9 @@ try {
       for (let i=0; i<26; i++) {
         await store.save(make(i ? 'Synthetic day '+i : 'Early crossing',i ? '2026-01-02' : '2020-01-02'),globalThis.crypto.randomUUID())
       }
+      for (let i=0; i<25; i++) {
+        await store.putJournal({id:globalThis.crypto.randomUUID(),name:'Book '+i,description:'',icon:'',colour:'#006655',state:'active',revision:0})
+      }
       await store.writeDraft(make('Unpublished marker','2026-01-02'),globalThis.crypto.randomUUID(),0)
     })
     await go('All Memories')
@@ -411,6 +439,14 @@ try {
     await global.getByText('Early crossing',{exact:true}).waitFor()
     await label('Global search').fill('marker')
     await global.getByText('No matches.').waitFor()
+    stage = width + ' second page of Journals and associated Memories'
+    await go('Journals')
+    await label('Search Journals').fill('Early crossing')
+    await button('Open Journal Personal Journal').waitFor()
+    assert.equal(await page.locator('.library-book').count(),1)
+    await label('Sort Journals').selectOption('Oldest first')
+    await button('Reset').click()
+    assert.equal(await page.locator('.library-book').count(),26)
     await context.close()
     stdout.write('Passed authenticated journal checks at ' + width + '\n')
   }

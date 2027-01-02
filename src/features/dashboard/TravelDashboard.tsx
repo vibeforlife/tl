@@ -1,3 +1,5 @@
+import { CollectionControls } from '../discovery/Discovery';
+import { initial, selectCollections, travelRow, type Row } from '../discovery/model';
 import { Collection } from '../home/Collection';
 import type { JournalTarget } from '../personal/PersonalJournal';
 import type { Entry, Journey } from '../../types/domain';
@@ -80,14 +82,24 @@ export function TravelDashboard({
   const [showAllCountries, setShowAllCountries] = useState(false);
   const [showAllJourneys, setShowAllJourneys] = useState(false);
   const visibleCountries = showAllCountries ? countryVisits : countryVisits.slice(0, 5);
-  const [query, search] = useState('');
-  const visibleJourneys = journeysOnly ? recentJourneys.filter(j =>
-    [j.name,j.place].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()))) :
-    showAllJourneys ? recentJourneys : recentJourneys.slice(0, 5);
+  const [filters, change] = useState(initial);
+  const grouped = useMemo(() => {
+    const byJourney = new Map<string, Row[]>();
+    if (journeysOnly) for (const entry of entries) {
+      if (!byJourney.has(entry.journeyId)) byJourney.set(entry.journeyId, []);
+      byJourney.get(entry.journeyId)!.push(travelRow(entry));
+    }
+    return byJourney;
+  }, [entries, journeysOnly]);
+  const visibleJourneys = journeysOnly ? selectCollections(journeys.map(item => ({
+    item, id:item.id, title:item.name, description:item.place, date:Date.parse(item.endDate),
+    edited:item.updatedAt?.toMillis?.() ?? 0, rows:grouped.get(item.id) ?? [],
+  })), filters) : showAllJourneys ? recentJourneys : recentJourneys.slice(0, 5);
   const selectedCountry = countryVisits.find((country) => country.code === selectedCountryCode) ?? null;
   const unassignedEntries = useMemo(() => entries.filter((entry) => !isEntryCountryAssigned(entry)), [entries]);
   const [showUnassigned, setShowUnassigned] = useState(false);
   const [selectedDashboardPersonKey, setSelectedDashboardPersonKey] = useState<string | null>(null);
+  const count = journeysOnly ? visibleJourneys.length : coreStats.journeyCount;
   const { daysCovered, recordedPlaces, namedPeople, memories } = coreStats;
   const allPeople = calculatePeopleSummary(entries);
   const featuredPeople = [...allPeople]
@@ -141,11 +153,10 @@ export function TravelDashboard({
             <p className="td-kicker">{journeysOnly ? 'THE COLLECTION' : 'RECENT JOURNEYS'}</p>
             <h2 id="td-journeys-title">Journeys <em>worth remembering.</em></h2>
           </div>
-          <span className="td-journey-count">{isLoading ? 'Loading…' : `${coreStats.journeyCount} ${coreStats.journeyCount === 1 ? 'journey' : 'journeys'}`}</span>
+          <span className="td-journey-count">{isLoading ? 'Loading…' : `${count} ${count === 1 ? 'journey' : 'journeys'}`}</span>
         </div>
 
-        {journeysOnly && <input type="search" className="discover-search" aria-label="Search Journeys"
-          placeholder="Search Journeys…" value={query} onChange={e => search(e.target.value)} />}
+        {journeysOnly && <CollectionControls title="Journeys" rows={[...grouped.values()].flat()} filters={filters} change={change} />}
         {journeysOnly && journeys.length > 0 && !visibleJourneys.length && <p>No matching Journeys.</p>}
         {isLoading ? (
           <p className="td-status" aria-live="polite">Gathering your stories…</p>

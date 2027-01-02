@@ -236,6 +236,9 @@ export function personalJournal(db: Firestore, uid: string) {
       ...(cursor ? [startAfter(cursor)] : []), limit(count)));
     const items = result.docs.map(item => ({
       id: item.id, title: String(item.get(books ? 'name' : 'title') || ''),
+      description: books && count === 25 ? String(item.get('description') ?? '') : '',
+      created: books ? item.get('createdAt')?.toMillis() ?? 0 : 0,
+      edited: books ? item.get('updatedAt')?.toMillis() ?? 0 : 0,
       date: books ? '' : String(item.get('date')), icon: books ? String(item.get('icon') || '') : '',
       colour: books ? String(item.get('colour') || '#69c9bd') : '',
     }));

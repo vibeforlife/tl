@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Entry } from '../src/types/domain';
-import { initial, located, personalRow, select, travelRow, values } from '../src/features/discovery/model';
+import { selectCollections, initial, located, personalRow, select, travelRow, values } from '../src/features/discovery/model';
 
 const memory = { id:'same', title:'Coast', date:'2025-01-02', story:'A bright morning',
   linked:true, revision:1, note:'hidden', draftNote:'unfinished', edited:15 };
@@ -49,5 +49,37 @@ describe('Discovery', () => {
     expect(select(rows,initial).at(-1)).toBe(last);
     for (const sort of ['Oldest first','Recently edited']) expect(select(rows,{...initial,sort})[0]).toBe(last);
     expect(select(rows,{...initial,term:'ferry'})).toEqual([last]);
+  });
+});
+
+describe('R5 collection lists', () => {
+  const first = {id:'old',item:'old',title:'Northern lights',description:'Winter',date:1,edited:20,rows:[personal]};
+  const other = {...personal, key:'other', people:[{...person,ownerId:'other'}]};
+  const second = {...first,id:'new',item:'new',title:'Island',description:'Summer',date:2,edited:10,
+    rows:[other,{...personal,country:'France'}]};
+  const list = [first,second];
+  it('requires the same Memory for stable People, country, date and tags', () => {
+    expect(selectCollections(list,{...initial,term:'Morning',from:memory.date,to:memory.date,
+      picks:{Country:['Canada'],People:['owner:one'],Tags:['blue','green']}})).toEqual(['old']);
+    expect(selectCollections(list,{...initial,term:'Island',picks:{People:['missing:id']}})).toEqual([]);
+    expect(selectCollections(list,{...initial,term:'summer'})).toEqual(['new']);
+    expect(selectCollections(list,{...initial,term:'France'})).toEqual(['new']);
+  });
+  it('finds an associated match past 25 collections and restores empty collections on reset', () => {
+    const all = [...Array.from({length:25},(_,i)=>({...second,id:String(i),item:String(i),rows:[]})),first];
+    expect(selectCollections(all,{...initial,term:'Ava'})).toEqual(['old']);
+    expect(selectCollections(all,initial)).toHaveLength(26);
+  });
+  it('sorts by collection dates independently of Memory dates', () => {
+    expect(selectCollections(list,initial)).toEqual(['new','old']);
+    for (const sort of ['Oldest first','Recently edited']) {
+      expect(selectCollections(list,{...initial,sort})).toEqual(['old','new']);
+    }
+  });
+  it('matches country and People for Journey rows without changing manual provenance', () => {
+    const row = travelRow({...trip.travel!,manualCountry:{countryName:'Canada',countryCode:'CA',
+      source:'manual',assignedBy:'owner',assignedAt:trip.travel!.createdAt}});
+    expect(selectCollections([{...first,rows:[row]}],{...initial,term:'Ava',
+      picks:{Country:['Canada'],People:['other:one'],Photo:['With photo']}})).toEqual(['old']);
   });
 });

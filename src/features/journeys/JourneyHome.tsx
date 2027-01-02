@@ -1,13 +1,13 @@
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../services/firebase/firestore';
 import { Library } from '../discovery/Library';
-import { defaults } from '../discovery/model';
-import { inGroups } from '../../services/firebase/pages';
+import { defaults, initial } from '../discovery/model';
+import { grantedStreams } from '../../services/firebase/pages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { Entry, Journey } from '../../types/domain';
 import { listJourneyEntries } from '../../services/firebase/entries';
-import { listMyJourneys } from '../../services/firebase/journeys';
+import { getJourneyMember, listMyJourneys } from '../../services/firebase/journeys';
 import { JournalDialog, type JournalTarget } from '../personal/PersonalJournal';
 import { Collection } from '../home/Collection';
 import { lastSection, rememberSection, type Destination } from '../home/library';
@@ -35,11 +35,11 @@ export function JourneyHome({
 }) {
   const [settings, update] = useState(defaults);
   const [global, showGlobal] = useState(false);
-  const generation = useRef(0);
+  const generation = useRef({ value: 0 });
   const [section, setSection] = useState<Destination>(() => lastSection(user.uid));
   const [target, open] = useState<JournalTarget | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [search, setSearch] = useState('');
+  const [journalFilters, setJournalFilters] = useState(initial);
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(null);
@@ -57,24 +57,57 @@ export function JourneyHome({
     useState<EntryViewMode>('cards');
   const hasRestoredNavigationRef = useRef(false);
 
-  const refreshEntries = useCallback(async () => {
-    const current = ++generation.current;
-    const entryGroups = await inGroups(journeys, journey => listJourneyEntries(journey.id));
-    if (generation.current !== current) return;
-    setEntries(entryGroups.flat());
-  }, [journeys]);
+  const watches = useRef(new Map<string, () => void>());
+  const revoked = useRef(new Set<string>());
 
   const loadJourneys = useCallback(async () => {
-    const current = ++generation.current;
+    const current = ++generation.current.value;
     setIsLoading(true);
     setError(null);
 
     try {
-      const nextJourneys = await listMyJourneys(user.uid);
-      const entryGroups = await inGroups(nextJourneys, journey => listJourneyEntries(journey.id));
-      if (generation.current !== current) return;
+      const candidates = await listMyJourneys(user.uid);
+      if (generation.current.value !== current) return;
+
+      // Keep existing subscriptions during refresh. A revocation invalidates
+      // only that Journey, even while other streams or final checks are pending.
+      for (const {id} of candidates) {
+        if (watches.current.has(id)) continue;
+        revoked.current.delete(id);
+        const revoke = () => {
+          if (watches.current.get(id) !== stop) return;
+          revoked.current.add(id);
+          stop();
+          watches.current.delete(id);
+          setJourneys(old => old.filter(j => j.id !== id));
+          setEntries(old => old.filter(e => e.journeyId !== id));
+          setSelectedJourneyId(old => old === id ? null : old);
+          update(defaults);
+          setError('Journey access changed. Refresh to check access.');
+        };
+        const stop = onSnapshot(doc(db, 'journeys', id, 'members', user.uid), snapshot => {
+          if (snapshot.metadata.fromCache) return;
+          if (snapshot.get('uid') !== user.uid || !['owner','editor','viewer'].includes(snapshot.get('role'))) revoke();
+        }, revoke);
+        watches.current.set(id, stop);
+      }
+      const streams = await grantedStreams(candidates, listJourneyEntries, async id => {
+        const member = await getJourneyMember(id, user.uid);
+        return member?.uid === user.uid && ['owner','editor','viewer'].includes(member.role);
+      }, revoked.current);
+      if (generation.current.value !== current) return;
+      const allowed = streams.filter(({item}) => !revoked.current.has(item.id));
+      const nextJourneys = allowed.map(({item}) => item);
+      const ids = new Set(nextJourneys.map(j => j.id));
+      for (const [id, stop] of watches.current) {
+        if (!ids.has(id)) {
+          stop();
+          watches.current.delete(id);
+        }
+      }
+      setSelectedJourneyId(old => old && ids.has(old) ? old : null);
       setJourneys(nextJourneys);
-      setEntries(entryGroups.flat());
+      setEntries(allowed.flatMap(({rows}) => rows));
 
       if (!hasRestoredNavigationRef.current) {
         hasRestoredNavigationRef.current = true;
@@ -93,43 +126,24 @@ export function JourneyHome({
         }
       }
     } catch {
-      if (generation.current !== current) return;
+      if (generation.current.value !== current) return;
       setJourneys([]);
       setEntries([]);
       setError('We could not load your travel dashboard. Please try again.');
     } finally {
-      if (generation.current === current) setIsLoading(false);
+      if (generation.current.value === current) setIsLoading(false);
     }
   }, [user.uid]);
 
-  // The private Journey index is only a hint. Invalidate loaded results if
-  // the server withdraws a grant while the account remains open.
   useEffect(() => {
-    let active = true;
-    const subscriptions = journeys.map(({ id }) => {
-      const revoke = () => {
-        if (!active) return;
-        generation.current++;
-        setIsLoading(false);
-        setJourneys(old => old.filter(j => j.id !== id));
-        setEntries(old => old.filter(e => e.journeyId !== id));
-        setSelectedJourneyId(old => old === id ? null : old);
-        update(defaults);
-        setError('Journey access changed. Refresh to check access.');
-      };
-      return onSnapshot(doc(db, 'journeys', id, 'members', user.uid), snapshot => {
-        if (snapshot.metadata.fromCache) return;
-        if (snapshot.get('uid') !== user.uid || !['owner','editor','viewer'].includes(snapshot.get('role'))) revoke();
-      }, revoke);
-    });
-    return () => {
-      active = false;
-      subscriptions.forEach(stop => stop());
-    };
-  }, [journeys, user.uid]);
-
-  useEffect(() => {
+    const subscriptions = watches.current;
+    const epoch = generation.current;
     void loadJourneys();
+    return () => {
+      epoch.value++;
+      subscriptions.forEach(stop => stop());
+      subscriptions.clear();
+    };
   }, [loadJourneys]);
 
   useEffect(() => {
@@ -174,7 +188,7 @@ export function JourneyHome({
       saveJourneyNavigationState(user.uid, { page: 'home' });
       setSelectedJourneyId(null);
       setInitialEntryId(null);
-      if (request.name !== section) setSearch('');
+      if (request.name !== section) setJournalFilters(initial);
       rememberSection(user.uid, request.name);
       setSection(request.name);
     }
@@ -252,7 +266,7 @@ export function JourneyHome({
           <button className="td-create-journey-trigger" onClick={() => open({ create: true })}>＋ Create a Journal</button>
         </div>
         {section === 'Journals' ? <Collection key={refresh} uid={user.uid} kind="journals"
-          term={search} onSearch={setSearch} open={open} /> :
+          filters={journalFilters} change={setJournalFilters} open={open} /> :
           isLoading ? <p>Loading Journeys…</p> : <Library key={refresh} uid={user.uid} {...{entries, journeys, open, settings, update}}
             openEntry={openMemoryFromPeople} />}
         {section === 'All Memories' && error && <p role="alert">{error}</p>}
@@ -276,7 +290,7 @@ export function JourneyHome({
           isLoading={isLoading}
           currentUserId={user.uid}
           onCreateJourney={openCreateJourney}
-          onEntriesUpdated={refreshEntries}
+          onEntriesUpdated={loadJourneys}
           onOpenMemory={openMemoryFromPeople}
           onSelectPerson={(personKey) => {
             if (editingEntryDirtyRef.current && !window.confirm('You have unsaved changes to this memory. Discard them before opening People?')) return;

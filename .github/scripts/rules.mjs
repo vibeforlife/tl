@@ -47,8 +47,32 @@ try {
   })
   // The scratch directory contains unmodified application services and a test-only db binding.
   globalThis.fixtureDb = owner.firestore()
-  const { updateEntry } = await import('./entries.ts')
-  const { deleteJourney } = await import('./journeys.ts')
+  const { updateEntry, listJourneyEntries } = await import('./entries.ts')
+  const { deleteJourney, getJourneyMember } = await import('./journeys.ts')
+  const { grantedStreams } = await import('./pages.ts')
+  // Revoke after page two returns, before the other stream can complete.
+  const lost = 'journeys/withdrawn'
+  await suite.withSecurityRulesDisabled(async admin => {
+    const db = admin.firestore()
+    const batch = db.batch()
+    batch.set(db.doc(lost), {createdBy:'fixture'})
+    batch.set(db.doc(lost+'/members/owner'), {uid:'owner',role:'viewer'})
+    for (let i=0; i<26; i++) batch.set(db.doc(lost+'/entries/'+i),{title:'Withdrawn',date:'2026-01-01'})
+    await batch.commit()
+  })
+  assert.equal((await getJourneyMember('withdrawn','owner')).role,'viewer')
+  const accessible = await grantedStreams([{id:'withdrawn'},{id:'trip'}], async id => {
+    const rows = await listJourneyEntries(id)
+    if (id === 'withdrawn') {
+      assert.equal(rows.length,26)
+      await suite.withSecurityRulesDisabled(admin => admin.firestore().doc(lost+'/members/owner').delete())
+    }
+    return rows
+  }, async id => (await getJourneyMember(id,'owner'))?.uid === 'owner', new Set())
+  assert.deepEqual(accessible.map(s=>s.item.id),['trip'])
+  assert.deepEqual(accessible[0].rows.map(row=>row.id),['day'])
+  await assertFails(listJourneyEntries('withdrawn'))
+  stdout.write('Passed Discovery revocation after page two with an authorized peer\n')
   const original = (await read(owner, entry)).data()
   await updateEntry('trip', 'day', {
     ...original, title: 'Updated', time: '', highlight: '', memoryType: '',

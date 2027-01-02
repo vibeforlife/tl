@@ -9,9 +9,9 @@ const MemoryMap = lazy(async () => {
 
 type Named = { id: string; name: string };
 type Options = { rows: Row[]; journeys?: Named[]; books?: Named[] };
-type Controls = Options & { filters: Filters; change: (next: Filters) => void; journey?: boolean };
+type Controls = Options & { filters: Filters; change: (next: Filters) => void; journey?: boolean; collection?: string };
 
-export function FiltersPanel({ rows, journeys = [], books = [], filters: f, change, journey }: Controls) {
+export function FiltersPanel({ rows, journeys = [], books = [], filters: f, change, journey, collection }: Controls) {
   const labels = {
     Journey: new Map(journeys.map(j => [j.id,j.name])),
     Journal: new Map(books.map(j => [j.id,j.name])),
@@ -27,6 +27,8 @@ export function FiltersPanel({ rows, journeys = [], books = [], filters: f, chan
       {facets.map(k => {
         const selected = f.picks[k] ?? [];
         const choices = [...new Set(options.flatMap(o => o[k]))].sort();
+        if (collection && ['Journey','Journal','Source'].includes(k)) return null;
+        if (collection === 'Journeys' && ['Favourite','Milestone'].includes(k)) return null;
         if (journey && ['Journey','Journal','Source','Favourite','Milestone'].includes(k)) return null;
         const names = k === 'Journey' || k === 'Journal' || k === 'People' ? labels[k] : null;
         if (k === 'Source') choices.splice(0, choices.length, 'Journey', 'Journal', 'Both');
@@ -105,5 +107,19 @@ export function Discovery({ rows, journeys, books, title, open, render, settings
         {shown.map(r => view === 'Album' ? <button className="library-memory" key={r.key} onClick={() => open(r)}>
           <img src={r.travel?.photo?.url} alt="" loading="lazy" />{r.title}</button> : render(r))}
       </div>}
+  </div>;
+}
+
+export function CollectionControls({title, rows, filters, change}: Controls & {title: 'Journeys' | 'Journals'}) {
+  return <div className="discover">
+    <div className="discover-bar">
+      <input type="search" aria-label={'Search '+title} placeholder={'Search '+title+' and their Memories…'}
+        value={filters.term} onChange={e => change({...filters,term:e.target.value})} />
+      <select aria-label={'Sort '+title} value={filters.sort} onChange={e => change({...filters,sort:e.target.value})}>
+        {['Newest first','Oldest first','Recently edited'].map(s => <option key={s}>{s}</option>)}
+      </select>
+      <button type="button" onClick={() => change(initial)}>Reset</button>
+    </div>
+    <FiltersPanel rows={rows} filters={filters} change={change} collection={title} />
   </div>;
 }
